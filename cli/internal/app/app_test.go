@@ -59,6 +59,8 @@ func TestRun(t *testing.T) {
 		{"eval --json without --check", []string{"eval", "--json"}, ExitUsage, "", "eval runs only with --check"},
 		{"eval --check --json with an argument", []string{"eval", "--check", "--json", "extra"}, ExitUsage, "", `eval takes no arguments, got "extra"`},
 		{"eval --check --json -C empty", []string{"eval", "--check", "--json", "-C", ""}, ExitUsage, "", `eval -C takes a directory, got ""`},
+		{"validate with an argument", []string{"validate", "--json", "extra"}, ExitUsage, "", `validate takes no arguments, got "extra"`},
+		{"validate -C empty", []string{"validate", "--json", "-C", ""}, ExitUsage, "", `validate -C takes a directory, got ""`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

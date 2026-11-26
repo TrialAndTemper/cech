@@ -1,0 +1,10 @@
+namespace = "acme"
+description = "Acme skills"
+cech = "0.1.0"
+
+[owner]
+name = "Acme"
+
+[[categories]]
+name = "brand"
+holds = "Brand assets and guidance"

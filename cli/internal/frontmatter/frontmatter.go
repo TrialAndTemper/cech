@@ -22,6 +22,9 @@ type Doc struct {
 	KeyNodes map[string]*yaml.Node
 	// Body is the Markdown after the frontmatter.
 	Body string
+	// BodyLine is the line of the file where Body starts, counting the
+	// opening --- as line 1, unlike a node's Line in Fields.
+	BodyLine int
 }
 
 // Parse splits the Markdown in src into its frontmatter and body.
@@ -57,7 +60,7 @@ func Parse(src []byte) (*Doc, error) {
 	for i := 0; i < len(doc.Content[0].Content); i += 2 {
 		keyNodes[doc.Content[0].Content[i].Value] = doc.Content[0].Content[i]
 	}
-	return &Doc{Fields: fields, Keys: keys, KeyNodes: keyNodes, Body: string(body)}, nil
+	return &Doc{Fields: fields, Keys: keys, KeyNodes: keyNodes, Body: string(body), BodyLine: bytes.Count(head, []byte("\n")) + 4}, nil
 }
 
 // Mapping returns the values of the YAML mapping node n by key, and its
@@ -88,8 +91,16 @@ func (d *Doc) Str(key string) (string, error) {
 	if !ok {
 		return "", nil
 	}
-	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
+	if !IsString(n) {
 		return "", fmt.Errorf("%s is not a string", key)
 	}
 	return n.Value, nil
+}
+
+// IsString reports whether n is a YAML string. A scalar's Value is
+// always its text, so the type comes from the tag YAML resolves for it:
+// 1, true and ~ are not strings, but "1" and !!str 1 are. yaml.v3 exports
+// no constant for the tag.
+func IsString(n *yaml.Node) bool {
+	return n != nil && n.Kind == yaml.ScalarNode && n.ShortTag() == "!!str"
 }

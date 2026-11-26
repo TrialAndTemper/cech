@@ -58,7 +58,7 @@ This runs every gate, as CI does.
 | --- | --- |
 | `commits` | commit message format and sign-off |
 | `terms` | names and data that must not be in the repository |
-| `lint` | Markdown, ADR numbering, index, length and links, shell scripts, workflows, the CLI's Go code and the eval folders |
+| `lint` | Markdown, ADR numbering, index, length and links, shell scripts, workflows, the CLI's Go code, the marketplace's plugins and the eval folders |
 | `format:check` | formatting of Markdown, shell scripts and Go code |
 | `test` | the tests of the CLI, and of the gate scripts (not on Windows) |
 | `docs:check` | links in the Markdown, YAML and text files; needs the network |
@@ -119,6 +119,9 @@ Output that scripts rely on ([the CLI reference](docs/reference/cli.md)) has gol
 `mise run lint:evals`, the eval gate, builds `cech` from the checkout, as `build:check` does, and runs `cech eval --check` on the eval folders in `evals/` ([ADR 25](docs/adr/0025-evals.md) item 5).
 It runs no agent; [Evals](docs/reference/evals.md) says what it checks, what an eval folder holds and how a recorded run is trimmed.
 [Write a plugin's evals](docs/guides/plugin-evals.md) walks through making an eval folder and reading the check's result.
+
+`mise run lint:plugins` builds `cech` from the checkout and runs `cech validate` offline as part of `check`.
+Warnings and errors follow the [CLI reference](docs/reference/cli.md#cech-validate).
 
 ### Optional git hooks
 
