@@ -1,14 +1,14 @@
 # The term check
 
 The term check keeps content specific to a private organisation out of CECH ([ADR 4](../adr/0004-vendor-neutrality.md)).
-It is the `terms` gate, run by `scripts/check-terms` through `mise run terms`, and it matches with the gitleaks pinned in `mise.toml`.
+It is the `terms` gate, run by `scripts/check-terms` through `mise run terms`, and it matches with the Betterleaks version pinned in `mise.toml`.
 How to set up a private list, and what to do with a false positive, is in [CONTRIBUTING.md](../../CONTRIBUTING.md#keep-cech-vendor-neutral).
 
 ## Tiers
 
 | Tier | Source | What it flags |
 | --- | --- | --- |
-| Generic rules | `checks/terms/rules.toml`, plus gitleaks' own secret rules | Shapes that suggest content copied from a private environment: email addresses outside the allowlist, cloud account and resource ids, signed or shared-access URLs and single-sign-on user formats |
+| Generic rules | `checks/terms/rules.toml`, plus Betterleaks' default secret rules | Shapes that suggest content copied from a private environment: email addresses outside the allowlist, cloud account and resource ids, signed or shared-access URLs and single-sign-on user formats |
 | Message rules | `checks/terms/messages.toml` | In commit and tag messages and ref names only: issue keys from other trackers, since CECH refers to its own issues as `#N` |
 | Vendor names | `checks/terms/names.txt` | Product and brand names CECH does not cover, since such a name hints at whose private stack the content came from |
 | Private terms | The file named by `CECH_PRIVATE_TERMS`, by default `.private/denylist.txt`, which git ignores | Terms a contributor or maintainer must never let reach CECH |
@@ -28,14 +28,22 @@ The private list holds one case-insensitive RE2 regular expression per line, wit
 | `--range RANGE` | The staged tree, ref names, tag messages, and the diffs, paths and messages of the commits in the range | A contributor, by hand |
 | `--all` | The same for every commit reachable from any ref | A contributor, by hand |
 
+Betterleaks scans Git history in isolation with on-demand fetching of Git objects disabled.
+A partial clone such as `git clone --filter=blob:none` can have a commit but lack a file version needed to scan its diff.
+If a history scan fails because an object is missing, check out the branch in a regular clone with full history and rerun the same command there.
+CI already uses full checkouts.
+
 CI runs the private tier on pushes to `main` and on pull requests from branches in the repository, from a repository secret, and fails there when the secret is empty or missing.
 Pull requests from forks run only the public tiers.
 Without a private list, the private tier is skipped; `CECH_REQUIRE_PRIVATE_TERMS=1` makes a missing list an error.
+The gate scans files and diffs without unpacking archives.
 
 ## Exceptions
 
 - A false positive on a public tier gets an entry in the tier's allowlist in `checks/terms/`, or the marker `cech-terms: allow <reason>` on the same line.
-- A `.gitleaksignore` file anywhere in the tree stops the check: exceptions live in `checks/terms/` or the private list.
+- A `.betterleaksignore` file in the index or at the repository root stops the check.
+  The legacy name `.gitleaksignore` also stops it.
+- The gate reports findings even on lines marked `betterleaks:allow` or with the legacy `gitleaks:allow` marker.
 - Allowlists and the marker do not apply to the private tier; a false positive there is fixed in the list itself.
 
 ## Output

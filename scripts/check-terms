@@ -19,7 +19,7 @@
 # The options pick one mode each, so they are parsed by hand; a parser
 # would be one more dependency for five options.
 #
-# Requires: git, gitleaks (pinned in mise.toml; `mise run` puts it on
+# Requires: git, Betterleaks (pinned in mise.toml; `mise run` puts it on
 # PATH), and the POSIX awk, sed, tr and mktemp.
 #
 # Tiers 1 and 2 come from checks/terms/. Tier 3 reads the file named by
@@ -125,9 +125,9 @@ parse_args() {
   fi
 }
 
-check_gitleaks() {
-  command -v gitleaks > /dev/null 2>&1 ||
-    die "gitleaks not found; run the check as \`mise run terms\`, which puts the pinned gitleaks on PATH"
+check_betterleaks() {
+  command -v betterleaks > /dev/null 2>&1 ||
+    die "Betterleaks not found; run the check as \`mise run terms\`, which puts the pinned betterleaks on PATH"
 }
 
 # Read the environment once: the private list, and the branch name that
@@ -143,14 +143,16 @@ read_env() {
   fi
 }
 
-# gitleaks drops any finding listed in a .gitleaksignore file. Exceptions
-# belong in checks/terms/ or the private list, so refuse to run with one.
+# Betterleaks honours both ignore-file names. Refuse either at the root
+# or in the index, so exceptions stay in checks/terms/ or the private list.
 refuse_ignore_file() {
-  local tracked
-  tracked=$(git -C "${ROOT}" ls-files -- .gitleaksignore '*/.gitleaksignore')
-  if [ -e "${ROOT}/.gitleaksignore" ] || [ -n "${tracked}" ]; then
-    die "remove .gitleaksignore; put exceptions in checks/terms/ or the private list"
-  fi
+  local name tracked
+  for name in .betterleaksignore .gitleaksignore; do
+    tracked=$(git -C "${ROOT}" ls-files -- "${name}" "*/${name}")
+    if [ -e "${ROOT}/${name}" ] || [ -n "${tracked}" ]; then
+      die "remove ${name}; put exceptions in checks/terms/ or the private list"
+    fi
+  done
 }
 
 # Tier 2: one rule per listed name. Escape regex characters, let spaces,
@@ -218,14 +220,16 @@ write_templates() {
     > "${SCRATCH}/private-hidden.tmpl"
 }
 
-# scan <template> <config> <tree | paths | meta | git>: run one gitleaks
+# scan <template> <config> <tree | paths | meta | git>: run one Betterleaks
 # scan over that directory under SCRATCH, or over history, and print its
-# hits. Private runs hide gitleaks' own messages, which could quote a
+# hits. Private runs hide Betterleaks' own messages, which could quote a
 # term.
 scan() {
   local template config target out status
   template=$1 config=$2 target=$3
+  # Keep archive traversal off, as in the previous gate.
   set -- -c "${config}" --no-banner --exit-code 3 --ignore-gitleaks-allow \
+    --max-archive-depth 0 \
     -i "${SCRATCH}/empty" -f template --report-template "${SCRATCH}/${template}.tmpl" -r -
   if [ "${target}" = git ]; then
     set -- git "$@" --log-opts="${REVS}" .
@@ -237,10 +241,10 @@ scan() {
   status=0
   case "${template}" in
     public | hidden)
-      out=$(cd -- "${target}" && gitleaks "$@" -l error) || status=$?
+      out=$(cd -- "${target}" && betterleaks "$@" -l error) || status=$?
       ;;
     *)
-      out=$(cd -- "${target}" && gitleaks "$@" -l fatal 2> /dev/null) || status=$?
+      out=$(cd -- "${target}" && betterleaks "$@" -l fatal 2> /dev/null) || status=$?
       ;;
   esac
   if [ -n "${out}" ]; then printf '%s\n' "${out}"; fi
@@ -248,7 +252,7 @@ scan() {
     0) ;;
     3) HITS=1 ;;
     *)
-      printf 'terms: gitleaks failed (%s, exit %s)\n' "${template}" "${status}" >&2
+      printf 'terms: Betterleaks failed (%s, exit %s)\n' "${template}" "${status}" >&2
       BROKEN=1
       ;;
   esac
@@ -316,7 +320,7 @@ main() {
   local targets template t private_hits
 
   parse_args "$@"
-  check_gitleaks
+  check_betterleaks
   read_env
   refuse_ignore_file
 

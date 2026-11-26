@@ -53,7 +53,7 @@ plant() {
 
 # Public tiers
 
-# Guards a gitleaks bump that changes how keywords or allowlists match,
+# Guards a Betterleaks bump that changes how keywords or allowlists match,
 # so that a rule in checks/terms/rules.toml stops reporting its shape,
 # an allowlisted address hides another on its line, or the inline
 # marker hides a hit on another line.
@@ -98,9 +98,30 @@ plant() {
   done
 }
 
+# Ignore files
+
+# Guards an untracked root file missed by an index-only check.
+@test "a root .gitleaksignore stops the check" {
+  touch "${REPO}/.gitleaksignore"
+  run_terms --staged
+  assert_status 2
+  assert_output_has "remove .gitleaksignore"
+}
+
+# Guards a tracked nested file missed by a root-only or legacy-name check.
+@test "a nested .betterleaksignore stops the check" {
+  mkdir -p "${REPO}/nested"
+  touch "${REPO}/nested/.betterleaksignore"
+  g add nested/.betterleaksignore
+  rm -- "${REPO}/nested/.betterleaksignore"
+  run_terms --staged
+  assert_status 2
+  assert_output_has "remove .betterleaksignore"
+}
+
 # Private tier
 
-# Guards a gitleaks bump after which --ignore-gitleaks-allow no longer
+# Guards a Betterleaks bump after which --ignore-gitleaks-allow no longer
 # makes it ignore the gitleaks:allow marker.
 @test "the gitleaks marker hides nothing" {
   plant "see ${SECRET} here gitleaks"":allow"
@@ -109,7 +130,16 @@ plant() {
   assert_output_has "planted.md:1: private-term-2"
 }
 
-# Guards a gitleaks bump that changes how the private tier reports a hit,
+# Guards the flag continuing to cover the legacy marker but allowing
+# Betterleaks' own marker to suppress findings.
+@test "the betterleaks marker hides nothing" {
+  plant "see ${SECRET} here betterleaks"":allow"
+  run_terms --staged
+  assert_status 1
+  assert_output_has "planted.md:1: private-term-2"
+}
+
+# Guards a Betterleaks bump that changes how the private tier reports a hit,
 # so that the public hit around the term shows the term or its location.
 @test "private term inside a public hit" {
   plant "Write to jane@${SECRET}.com."
@@ -128,7 +158,7 @@ plant() {
   assert_output_has "planted.md:1: private-term-2"
 }
 
-# Guards a gitleaks bump that skips a rule it cannot compile instead of
+# Guards a Betterleaks bump that skips a rule it cannot compile instead of
 # failing, which would drop the private tier unseen.
 @test "a broken private list stops the check" {
   printf '%s\na++\n' "${SECRET}" > "${BATS_TEST_TMPDIR}/broken.txt"
@@ -173,7 +203,7 @@ plant() {
 
 # History
 
-# Guards a gitleaks bump after which its git scan reads --log-opts
+# Guards a Betterleaks bump after which its git scan reads --log-opts
 # differently or no longer scans removed lines.
 @test "private term added then removed" {
   commit_and_drop gone.md "note ${SECRET}"
