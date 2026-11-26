@@ -154,6 +154,18 @@ fake_cech_first() {
   assert_output_has "go: evals findings"
 }
 
+# Guards the validator gate using a stale cech on PATH or swallowing
+# the checkout's finding when invoked from outside the fixture root.
+@test "validate runs the cech built from the checkout on the marketplace" {
+  fake_cech_first
+  cp -R -- "${REPO}/cli/internal/app/testdata/validate/extension/." "${REPO}/"
+  printf '{"name":"acme-guide"}\n' > "${REPO}/plugins/brand/acme-guide/plugin.json"
+  run_go validate
+  assert_status 1
+  assert_output_has "plugins/brand/acme-guide/plugin.json: error:"
+  assert_output_has "go: validate findings"
+}
+
 # fake_go: a fake go on linux/amd64 with cgo on, whose race runtime
 # builds; it prints the arguments of any other command.
 fake_go() {

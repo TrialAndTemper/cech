@@ -119,6 +119,10 @@ run = "scripts/check-go licenses"
 description = "Lint the Markdown files"
 run = "rumdl check ."
 
+[tasks."lint:plugins"]
+description = "Validate the marketplace's plugins offline with the checkout's cech"
+run = "scripts/check-go validate"
+
 [tasks."lint:shell"]
 description = "shellcheck, and the rules for each kind of shell file"
 run = "scripts/check-shell lint"

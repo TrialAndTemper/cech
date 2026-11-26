@@ -3,7 +3,7 @@
 ## Where am I?
 
 The root of CECH, a marketplace of agent skills for Claude Code and Codex that organisations extend rather than fork ([README](README.md)).
-It has no skills yet: the tree holds the decision records, the pages on what CECH does now, the guides to one job each, a first `cech` CLI that prints its version, generates a marketplace's files, checks a marketplace's eval cases and sets up a project with a marketplace release, the gates that check every change, and their tests.
+It has no skills yet: the tree holds the decision records, the pages on what CECH does now, the guides to one job each, a first `cech` CLI that prints its version, generates a marketplace's files, validates a marketplace's plugins, checks a marketplace's eval cases and sets up a project with a marketplace release, the gates that check every change, and their tests.
 This is the only `AGENTS.md` layer, so it answers for every path.
 An `AGENTS.md` in an eval fixture project (`project/` or `project.staged/`), whether under `evals/` or in a fixture marketplace under `cli/internal/app/testdata/`, is test data for eval runs, not a layer.
 
@@ -60,7 +60,7 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 | `data/` | Hand-written data on the marketplace: `marketplace.toml`, its namespace, description, owner, code owners team and roles ([ADR 17](docs/adr/0017-repository-data-and-state.md) item 7) |
 | `.claude-plugin/` | The marketplace catalogue `marketplace.json`, which `cech build` generates |
 | `checks/` | Public tiers of the term check; the private tier lives outside git |
-| `cli/` | The `cech` CLI, Go module `github.com/TrialAndTemper/cech/cli`: `cmd/cech` for `main`, `internal/` for the rest, golden files and fixture marketplaces in `testdata/`, linter settings in `.golangci.yml` |
+| `cli/` | The `cech` CLI, Go module `github.com/TrialAndTemper/cech/cli`: `cmd/cech` for `main`, `internal/` for the rest, golden files and fixture marketplaces in `testdata/`, linter settings in `.golangci.yml`; `internal/marketplace/skill-fields.toml` pins the Agent Skills fields for `cech validate` |
 | `test/` | bats suites for the scripts and tasks; a script change adds the cases, and the hand checks in the pull request, that [CONTRIBUTING.md](CONTRIBUTING.md#writing) asks for |
 | `mise.toml` | Exact tool pins and every task; the single entry point for the gates |
 | `mise.lock` | Downloads and checksums for each pin and platform, or only the version of a pin built from source, written by `mise lock` |

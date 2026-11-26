@@ -100,6 +100,7 @@ func newRoot(out, stdout, stderr io.Writer, info version.Info, code *int) *cobra
 		newBuildCommand(stdout, stderr, code),
 		newEvalCommand(stdout, stderr, code),
 		newInitCommand(stdout, stderr, code),
+		newValidateCommand(stdout, stderr, code),
 		newVersionCommand(stdout, stderr, info, code),
 	)
 	// Cobra adds the help flag, help and completion when the command line
