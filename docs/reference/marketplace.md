@@ -71,6 +71,10 @@ An extension may add categories of its own in its data file; each has a `name` f
 
 Without `--release`, the catalogue is named after the namespace and every `plugin.json` has the `version` `0.0.0-dev`.
 
+The source repository reserves `vX.Y.Z` and `vX.Y.Z-rc.N` names for catalogue release tags.
+Keep branches out of both forms even before the tags exist.
+A branch sharing a release tag's name can cause Claude Code to load the branch's catalogue.
+
 ## A private extension
 
 A private extension stays on authenticated git ([ADR 22](../adr/0022-two-install-paths.md) item 8).

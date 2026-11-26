@@ -1,0 +1,7 @@
+[marketplaces.acme]
+source = "https://github.com/TrialAndTemper/cech.git"
+ref = "v0.10.0"
+commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+[enable]
+acme = []

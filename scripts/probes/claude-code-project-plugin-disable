@@ -1,0 +1,40 @@
+#!/bin/sh
+# Probe of claude-code-project-plugin-disable (ADR 19 item 6).
+# Plugin commands inspect effective settings without starting a session.
+
+set -eu
+
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+readonly ROOT
+[ -r "${ROOT}/scripts/lib/common.sh" ] && [ -r "${ROOT}/scripts/lib/probe.sh" ] || {
+  printf 'claude-code-project-plugin-disable: cannot read scripts/lib/common.sh or probe.sh\n' >&2
+  exit 2
+}
+# shellcheck source=../lib/common.sh
+. "${ROOT}/scripts/lib/common.sh"
+# shellcheck source=../lib/probe.sh
+. "${ROOT}/scripts/lib/probe.sh"
+PROG=claude-code-project-plugin-disable
+readonly PROG
+
+probe_start claude
+mkt="${SCRATCH}/marketplace"
+write_marketplace "${mkt}" acme acme-probe
+write_plugin "${mkt}/plugins/acme-probe" acme-probe quillfeather
+new_project "${SCRATCH}/project"
+
+must "Claude Code did not add the local marketplace" claude plugin marketplace add "${mkt}"
+must "Claude Code did not install the user plugin" claude plugin install acme-probe@acme --scope user
+must "Claude Code did not list the user plugin" claude plugin list
+claude_plugin acme-probe@acme
+expect_out 'Scope: user' "Claude Code did not install the plugin in user scope"
+expect_out 'Status: .* enabled$' "Claude Code did not enable the user plugin"
+
+mkdir -p -- .claude || die "cannot create the project's .claude"
+printf '{"enabledPlugins":{"acme-probe@acme":false}}\n' > .claude/settings.json ||
+  die "cannot write the project settings"
+must "Claude Code did not list the overridden plugin" claude plugin list
+claude_plugin acme-probe@acme
+expect_out 'Scope: user' "Claude Code did not list the user installation"
+expect_out 'Status: .* disabled$' "Claude Code ignored the project's false override"
+probe_ok

@@ -6,14 +6,16 @@
 
 ## Context
 
-CECH releases its plugins together as one catalogue, and releases its layout rules with each CLI release ([ADR 8](0008-a-marketplace-you-extend-not-fork.md) item 6).
-A project pins a release by its tag, and each pinned release carries its version in its catalogue's name ([ADR 12](0012-categories-and-names.md) item 5).
-Generated files must be the same in every clone, so the build cannot read the version from a tag.
+CECH releases its plugins as one catalogue and ships layout rules with the CLI ([ADR 8](0008-a-marketplace-you-extend-not-fork.md) item 6).
+Projects pin releases by tag, and the catalogue name carries the version ([ADR 12](0012-categories-and-names.md) item 5).
+The build produces identical files across clones independently of their tags.
 
 Checked on 2026-10-28 with Claude Code 2.1.312: `claude plugin validate --strict` fails on a `plugin.json` with no `version`, and passes with `0.0.0-dev` and with `0.1.0-rc.1`.
 
 The [Claude Code plugin loading docs](https://code.claude.com/docs/en/plugins/loading), read the same day, say Claude Code uses a manifest's `version` to name a plugin's cache folder and to decide whether an update changes anything.
 Only a plugin with no `version` in a git marketplace takes it from the commit, and a local directory marketplace always loads current files.
+
+Claude Code 2.1.309 [preferred branches to matching tags](../reference/harness-data.md) on 2026-11-26.
 
 ## Decision
 
@@ -21,11 +23,14 @@ Only a plugin with no `version` in a git marketplace takes it from the commit, a
    A catalogue release gets its own commit, on top of a commit of `main` that passes the gates and holds the release's changelog entries.
    It changes only what a release build writes (item 3).
    Only the tag points to the release commit, so `main`'s catalogue keeps the namespace's name.
-2. **Two kinds of tag.**
-   - A catalogue release is tagged `vX.Y.Z`, or `vX.Y.Z-rc.N` for a pre-release (item 5), on its release commit.
-   - A CLI release is tagged `cli/vX.Y.Z` or `cli/vX.Y.Z-rc.N` on a commit of `main`, with version numbers of its own.
+2. **Two kinds of release tag.**
+   - Catalogue releases use `vX.Y.Z` or `vX.Y.Z-rc.N` (item 5) on their release commits.
+   - CLI releases use `cli/vX.Y.Z` or `cli/vX.Y.Z-rc.N` on `main` with independent versions.
 
-   The host refuses moving or deleting either kind of tag, and creating a catalogue tag outside the release workflow (item 6).
+   The host blocks moving or deleting release tags.
+   Only the release workflow can create catalogue tags (item 6).
+   Every source repository, including extensions, reserves catalogue release tag names for tags throughout its lifetime, even before tags exist.
+   CECH's host blocks creating `v[0-9]*` branches.
 3. **A release build** names the catalogue after the namespace and the version, such as `cech-0-2-0-rc-1`, and writes the version into every `plugin.json`.
    Outside a release build, the catalogue keeps the namespace's name and every plugin has the same development version.
 4. **One version for every plugin.**
@@ -50,6 +55,7 @@ Only a plugin with no `version` in a git marketplace takes it from the commit, a
 
 ## Options considered
 
+- **Fully qualified tags:** Claude Code 2.1.309 could not fetch `refs/tags/vX.Y.Z` on 2026-11-26.
 - **One changelog for the whole catalogue:** it grows with every plugin, a project must search it for the few it enables, and a copy of one skill carries no history.
 - **The build reads the version from git tags:** a shallow clone and a full clone would build different files.
 - **The version in `data/marketplace.toml`:** a hand-written key that must stay off `main`, and can disagree with the tag.

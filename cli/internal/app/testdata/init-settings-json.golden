@@ -1,0 +1,5 @@
+{
+	"permissions" : { "deny": [ "something" ] },
+	"enabledPlugins": { "other@acme-tools": true, "acme-hello@acme": false, "acme-hello@acme-0-10-0": false, "acme-tracker@acme": false, "acme-tracker@acme-0-10-0": false },
+	"extraKnownMarketplaces": { "other": {}, "acme-0-10-0": {"source":{"source":"git","url":"https://github.com/TrialAndTemper/cech.git","ref":"v0.10.0"}} }
+}

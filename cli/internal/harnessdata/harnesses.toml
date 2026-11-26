@@ -339,3 +339,86 @@ verified = { version = "0.165.0", date = 2026-10-29 }
 source = "https://learn.chatgpt.com/docs/sandboxing"
 read = 2026-10-29
 version = "0.165.0"
+
+[claude-code-project-marketplace-tag]
+harness = "claude-code"
+kind = "behaviour"
+summary = "Claude Code loads a trusted project's git marketplace from the release tag in extraKnownMarketplaces when no branch has the tag's name. If the names collide, it loads the branch."
+decision = "ADR 19 item 3"
+probe = """
+Make a git marketplace acme-1-0-0 that lists only tagged at v1.0.0 \
+and only unpinned on its default branch. For a local fixture, use a \
+git url.insteadOf rule in the probe home to map an example.com HTTPS \
+URL ending in .git to the fixture's file URL. In a new git project, \
+set extraKnownMarketplaces.acme-1-0-0.source in .claude/settings.json \
+to { "source": "git", "url": "<URL>", "ref": "v1.0.0" }. Set \
+enabledPlugins for tagged@acme-1-0-0 and tagged@acme to false. With a \
+clean CLAUDE_CONFIG_DIR, start an interactive session, trust the \
+project, and wait for marketplace reconciliation without sending a \
+prompt. Check the cached marketplace.json, then repeat in a clean \
+home without ref. As an independent check, run claude plugin \
+marketplace add --scope project <URL>#v1.0.0 in a new project and \
+inspect the project settings and claude plugin list --available --json. \
+For the collision control, create a branch v1.0.0 at the default \
+branch's tip and repeat the original project probe in a clean home."""
+expect = "The pinned settings load the tagged catalogue when the name is reserved for tags. Without ref, the default branch's catalogue loads. On a name collision, the branch's catalogue loads. Marketplace add writes the same source shape at project scope."
+verified = { version = "2.1.309", date = 2026-11-26 }
+
+[[claude-code-project-marketplace-tag.sources]]
+source = "https://code.claude.com/docs/en/plugins/marketplace-reference#source-objects-in-settings"
+read = 2026-11-26
+version = "2.1.309"
+
+[codex-project-marketplace-tag]
+harness = "codex"
+kind = "behaviour"
+summary = "Codex's marketplace upgrade fetches the Git tag a trusted project declares under the release's catalogue name."
+decision = "ADR 19 item 3"
+probe = """
+Make a git marketplace acme-1-0-0 that lists only tagged at v1.0.0 \
+and only unpinned on its default branch. With an empty CODEX_HOME, \
+mark a new Git project trusted there. In the project's config.toml, \
+declare [marketplaces.acme-1-0-0] with source_type = "git", the \
+fixture's file URL as source and ref = "v1.0.0". Set enabled = false \
+under [plugins."tagged@acme-1-0-0"] and [plugins."tagged@acme"]. \
+In the project, run codex plugin marketplace upgrade acme-1-0-0 and \
+codex plugin list. Repeat in a clean home without ref."""
+expect = "The pinned project lists only tagged@acme-1-0-0, which stays disabled or uninstalled. Without ref, the project lists only unpinned@acme-1-0-0."
+unattended = true
+verified = { version = "0.171.0", date = 2026-11-26 }
+
+[[codex-project-marketplace-tag.sources]]
+source = "https://learn.chatgpt.com/docs/config-file/config-reference"
+read = 2026-11-26
+version = "0.171.0"
+
+[claude-code-project-plugin-disable]
+harness = "claude-code"
+kind = "behaviour"
+summary = "A project's enabledPlugins entry set to false disables a plugin enabled in Claude Code's user settings."
+decision = "ADR 19 item 6"
+probe = """
+With an empty CLAUDE_CONFIG_DIR and a new Git project, make a local \
+marketplace acme that lists acme-probe. Add the marketplace and install \
+acme-probe@acme at user scope. In the project, run claude plugin list. \
+Set enabledPlugins."acme-probe@acme" to false in .claude/settings.json, \
+then list plugins again."""
+expect = "The user installation is enabled in the first list and disabled in the second."
+unattended = true
+verified = { version = "2.1.309", date = 2026-11-29 }
+
+[codex-project-plugin-disable]
+harness = "codex"
+kind = "behaviour"
+summary = "A trusted project's plugins entry with enabled = false suppresses a plugin enabled in Codex's user config."
+decision = "ADR 19 item 6"
+probe = """
+With an empty CODEX_HOME, mark a new Git project trusted there. Make a \
+local marketplace acme that lists acme-probe, with a skill that mentions \
+quillfeather in its description. Add the marketplace and install \
+acme-probe@acme with codex plugin add. In the project run codex debug \
+prompt-input hi. Put enabled = false under [plugins."acme-probe@acme"] \
+in .codex/config.toml and repeat the prompt dump."""
+expect = "The skill's description appears in the first prompt and is absent after the project disables the plugin."
+unattended = true
+verified = { version = "0.171.0", date = 2026-11-29 }

@@ -1,0 +1,22 @@
+# keep the comment
+model = 'example' # inline comment
+
+['plugins'.'old@acme-tools'] # another marketplace
+enabled= true
+
+[marketplaces."acme-0-10-0"]
+ref = "v0.10.0"
+source = "https://github.com/TrialAndTemper/cech.git"
+source_type = "git"
+
+[plugins."acme-hello@acme"]
+enabled = false
+
+[plugins."acme-hello@acme-0-10-0"]
+enabled = false
+
+[plugins."acme-tracker@acme"]
+enabled = false
+
+[plugins."acme-tracker@acme-0-10-0"]
+enabled = false
