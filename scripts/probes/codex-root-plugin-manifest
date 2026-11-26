@@ -1,0 +1,97 @@
+#!/bin/sh
+# Probe codex-root-plugin-manifest (ADR 10 item 1). Compare the hook
+# inventory of a Claude-shaped plugin with one that also has a root
+# Agent Plugins manifest. Listing hooks needs no trust or model call.
+#
+# Usage: scripts/probes/codex-root-plugin-manifest
+#
+# Requires: codex, git.
+#
+# Exit status: 0 expected, 1 differs, 2 could not run.
+
+set -eu
+
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+readonly ROOT
+[ -r "${ROOT}/scripts/lib/common.sh" ] && [ -r "${ROOT}/scripts/lib/probe.sh" ] || {
+  printf 'codex-root-plugin-manifest: cannot read scripts/lib/common.sh or probe.sh\n' >&2
+  exit 2
+}
+# shellcheck source=../lib/common.sh
+. "${ROOT}/scripts/lib/common.sh"
+# shellcheck source=../lib/probe.sh
+. "${ROOT}/scripts/lib/probe.sh"
+PROG=codex-root-plugin-manifest
+readonly PROG
+
+# Seconds to wait for codex app-server before stopping it.
+LIMIT=120
+readonly LIMIT
+
+# reply <id>: keep the response to the request with this id in OUT. If
+# the server ends first, keep its stderr in OUT for differs to show.
+reply() {
+  local line
+  while IFS= read -r line <&4; do
+    case "${line}" in
+      # The id may come first or last, as the serializer orders it; at
+      # the end of the line it can only be the response's own.
+      '{"id":'"$1"',"'* | *',"id":'"$1"'}')
+        printf '%s\n' "${line}" > "${OUT}" || die "cannot keep the app-server response"
+        return
+        ;;
+      *) ;;
+    esac
+  done
+  cp -- "${ERR}" "${OUT}" || die "cannot keep the app-server output"
+  differs "codex app-server ended before responding to request $1, or did not respond within ${LIMIT} seconds"
+}
+
+probe_start codex
+write_marketplace "${SCRATCH}/mkt" probe-mkt classic portable
+write_plugin "${SCRATCH}/mkt/plugins/classic" classic citrinefeather
+write_plugin "${SCRATCH}/mkt/plugins/portable" portable quartzfeather
+for plugin in classic portable; do
+  dir="${SCRATCH}/mkt/plugins/${plugin}"
+  mkdir -p -- "${dir}/hooks" || die "cannot create ${dir}/hooks"
+  printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"printf %s-hook-marker"}]}]}}\n' "${plugin}" \
+    > "${dir}/hooks/hooks.json" || die "cannot write the hook fixture"
+done
+cat > "${SCRATCH}/mkt/plugins/portable/plugin.json" << 'JSON'
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "portable",
+  "version": "0.0.0-dev",
+  "description": "A probe plugin."
+}
+JSON
+
+new_project "${SCRATCH}/project"
+must "codex plugin marketplace add failed" codex plugin marketplace add "${SCRATCH}/mkt"
+must "codex plugin add classic failed" codex plugin add classic@probe-mkt
+must "codex plugin add portable failed" codex plugin add portable@probe-mkt
+must "codex debug prompt-input failed" codex debug prompt-input hi
+expect_out citrinefeather "the classic skill is missing"
+expect_out quartzfeather "the portable skill is missing"
+
+# Wait for initialization and the list response before closing stdin.
+mkfifo -- "${SCRATCH}/in" "${SCRATCH}/rpc" || die "cannot create app-server pipes"
+env -i "PATH=${PATH}" "HOME=${PROBE_HOME}" "TMPDIR=${TMPDIR:-/tmp}" "CODEX_HOME=${PROBE_HOME}/.codex" \
+  codex app-server < "${SCRATCH}/in" > "${SCRATCH}/rpc" 2> "${ERR}" &
+server=$!
+# A watchdog stops a server that hangs, so reply sees the pipe close.
+(sleep "${LIMIT}" && kill "${server}") > /dev/null 2>&1 &
+watchdog=$!
+exec 3> "${SCRATCH}/in" 4< "${SCRATCH}/rpc"
+printf '%s\n' '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"cech_probe","version":"0.0.0"},"capabilities":{"experimentalApi":true}}}' >&3
+reply 1
+expect_out '"result":' "codex app-server initialization failed"
+printf '%s\n' '{"method":"initialized","params":{}}' '{"id":2,"method":"hooks/list","params":{"cwds":[]}}' >&3
+reply 2
+exec 3>&- 4<&-
+wait "${server}" || differs "codex app-server failed"
+kill "${watchdog}" 2> /dev/null || :
+expect_out '"result":' "codex app-server hooks/list failed"
+expect_out 'classic-hook-marker' "the classic plugin hook is missing"
+refuse_out 'portable-hook-marker' "the portable plugin hook was loaded"
+probe_ok

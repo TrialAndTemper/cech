@@ -1,0 +1,1 @@
+{"ok":true,"findings":[{"path":"plugins/brand/acme-guide/skills/acme-guide/SKILL.md","severity":"warning","message":"frontmatter field \"disable-model-invocation\" is outside the Agent Skills specification at revision 83021e2be457"}],"errors":[]}

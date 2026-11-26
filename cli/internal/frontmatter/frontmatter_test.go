@@ -44,6 +44,26 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParseBodyLine(t *testing.T) {
+	for _, tt := range []struct {
+		src  string
+		want int
+	}{
+		{"---\nname: n\n---\n# T\n", 4},
+		{"---\nname: n\ndescription: d\n---\n\n# T\n", 5},
+		{"---\r\nname: n\r\n---\r\n# T\r\n", 4},
+		{"---\nname: n\n---", 4},
+	} {
+		fm, err := Parse([]byte(tt.src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fm.BodyLine != tt.want {
+			t.Errorf("%q: BodyLine %d, want %d", tt.src, fm.BodyLine, tt.want)
+		}
+	}
+}
+
 func TestParseKeepsKeyOrder(t *testing.T) {
 	fm, err := Parse([]byte("---\nname: n\ndescription: d\nmodel: m\n---\n"))
 	if err != nil {
@@ -61,6 +81,35 @@ func TestParseKeyNodes(t *testing.T) {
 	}
 	if k := fm.KeyNodes["description"]; k == nil || k.Line != 2 || k.Column != 1 {
 		t.Errorf("description key node %+v, want one at line 2, column 1", k)
+	}
+}
+
+func TestIsString(t *testing.T) {
+	if IsString(nil) {
+		t.Error("IsString(nil) = true, want false")
+	}
+	tests := []struct {
+		value string
+		want  bool
+	}{
+		{`"x"`, true},
+		{"x", true},
+		{`"1"`, true},
+		{"!!str 1", true},
+		{"1", false},
+		{"true", false},
+		{"~", false},
+		{"{a: b}", false},
+		{"[a]", false},
+	}
+	for _, tt := range tests {
+		fm, err := Parse([]byte("---\nk: " + tt.value + "\n---\n"))
+		if err != nil {
+			t.Fatalf("%s: %v", tt.value, err)
+		}
+		if got := IsString(fm.Fields["k"]); got != tt.want {
+			t.Errorf("IsString(%s) = %t, want %t", tt.value, got, tt.want)
+		}
 	}
 }
 

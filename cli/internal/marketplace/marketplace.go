@@ -116,6 +116,8 @@ func IsPreRelease(v string) bool {
 // Marketplace is the sources of one marketplace.
 type Marketplace struct {
 	Data Data
+	// CategoryDirs lists the category folders, including empty ones.
+	CategoryDirs []string
 	// License is the content of LicenseFile, or nil without one.
 	License []byte
 	// Plugins are sorted by category, then name.
@@ -125,12 +127,19 @@ type Marketplace struct {
 // Plugin is one plugin, in plugins/<category>/<name>/.
 type Plugin struct {
 	Category, Name string
-	// Manifest is .claude-plugin/plugin.json as read.
+	// Manifest is .claude-plugin/plugin.json as read, or nil if the
+	// loader rejected it.
 	Manifest []byte
+	// ManifestFields are the manifest's top-level members, or nil if it
+	// is not a JSON object. They are kept when the loader rejects a member,
+	// such as a name that is not the folder's.
+	ManifestFields map[string]jsontext.Value
 	// AuthorURL is the url of the manifest's author, or "".
 	AuthorURL string
 	// Description is the description in SKILL.md.
 	Description string
+	// Skill is the parsed SKILL.md, or nil if it could not be parsed.
+	Skill *frontmatter.Doc
 	// Maintainers are the GitHub user names in the manifest's
 	// metadata.maintainers (ADR 13 item 2), in their order there.
 	Maintainers []string
@@ -146,9 +155,14 @@ func (p Plugin) Dir() string {
 	return path.Join("plugins", p.Category, p.Name)
 }
 
+// ManifestFile is the plugin manifest's path inside the plugin folder.
+// Codex reads the Claude Code manifest too, so it is the only manifest
+// for both harnesses (ADR 10 item 1).
+const ManifestFile = ".claude-plugin/plugin.json"
+
 // ManifestPath is the path of the plugin's plugin.json.
 func (p Plugin) ManifestPath() string {
-	return path.Join(p.Dir(), ".claude-plugin", "plugin.json")
+	return path.Join(p.Dir(), ManifestFile)
 }
 
 // SkillPath is the path of the plugin's SKILL.md.
@@ -195,6 +209,40 @@ var versionEnd = regexp.MustCompile(`(-[0-9]+){3}(-rc-[0-9]+)?$`)
 //go:embed categories.toml
 var categoriesFile string
 
+var commitID = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+//go:embed skill-fields.toml
+var skillFieldsFile string
+
+type skillFieldList struct {
+	Revision string   `toml:"revision"`
+	Fields   []string `toml:"fields"`
+}
+
+var skillFields = mustSkillFields(skillFieldsFile)
+
+// SkillFields lists the frontmatter fields in SkillFieldsRevision.
+var SkillFields = skillFields.Fields
+
+// SkillFieldsRevision is the commit of the Agent Skills specification
+// that skill-fields.toml records.
+var SkillFieldsRevision = skillFields.Revision
+
+func mustSkillFields(src string) skillFieldList {
+	var f skillFieldList
+	meta, err := toml.Decode(src, &f)
+	if err == nil && len(meta.Undecoded()) > 0 {
+		err = fmt.Errorf("unknown key %q", meta.Undecoded()[0].String())
+	}
+	if err != nil {
+		panic("skill-fields.toml: " + err.Error())
+	}
+	if !commitID.MatchString(f.Revision) || len(f.Fields) == 0 {
+		panic("skill-fields.toml: revision, a full commit ID, and fields are required")
+	}
+	return f
+}
+
 // CECHCategories are CECH's categories, the closed list of ADR 12 item 1,
 // from categories.toml, which the CLI builds in (ADR 20 item 5).
 var CECHCategories = mustCategories(categoriesFile)
@@ -239,6 +287,17 @@ func isName(s string) bool {
 // folder where a file belongs, is a failure.
 var ErrUnreadable = errors.New("cannot read")
 
+// PathError is a problem with the source at Path, a path from the
+// marketplace root. Its message is the path, ": " and Err's message, and
+// a caller that needs the path reads Path rather than the message.
+type PathError struct {
+	Path string
+	Err  error
+}
+
+func (e *PathError) Error() string { return e.Path + ": " + e.Err.Error() }
+func (e *PathError) Unwrap() error { return e.Err }
+
 // Unreadable marks err as ErrUnreadable, keeping its message.
 func Unreadable(err error) error {
 	return unreadable{err}
@@ -259,19 +318,37 @@ func (e unreadable) Unwrap() error        { return e.error }
 func (e unreadable) Is(target error) bool { return target == ErrUnreadable }
 
 // Load reads the marketplace rooted at fsys. Its error lists every
-// problem it found, each naming its file; a read it was denied is
-// ErrUnreadable.
+// problem it found, each naming its file, as a PathError where the
+// loader knows the path; a read it was denied is ErrUnreadable.
 func Load(fsys fs.FS) (*Marketplace, error) {
+	m, err := inspect(fsys, "cech build", false)
+	if err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// Inspect reads the same sources as Load, returning the sources that it
+// could read alongside any errors for a validator to continue checking.
+// It also returns the plugins Load rejects for their folder: those with an
+// invalid or duplicate name, or in a category with an invalid name.
+func Inspect(fsys fs.FS) (*Marketplace, error) {
+	return inspect(fsys, "cech validate", true)
+}
+
+// inspect reads the marketplace; with keepRejected, it also loads the
+// plugins whose folder breaks a name rule, after reporting the rule.
+func inspect(fsys fs.FS, command string, keepRejected bool) (*Marketplace, error) {
 	var errs []error
 	m := &Marketplace{}
-	data, err := loadData(fsys)
+	data, err := loadData(fsys, command)
 	if err != nil {
-		errs = append(errs, fmt.Errorf("%s: %w", DataFile, err))
+		errs = append(errs, &PathError{DataFile, err})
 	} else {
 		m.Data = data
 	}
 	if m.License, err = loadLicense(fsys); err != nil {
-		errs = append(errs, fmt.Errorf("%s: %w", LicenseFile, err))
+		errs = append(errs, &PathError{LicenseFile, err})
 	}
 	categories, err := subdirs(fsys, "plugins")
 	if err != nil {
@@ -280,9 +357,13 @@ func Load(fsys fs.FS) (*Marketplace, error) {
 	seen := map[string]string{} // plugin name to its folder
 	for _, category := range categories {
 		dir := path.Join("plugins", category)
-		if !isName(category) {
-			errs = append(errs, fmt.Errorf("%s: %q is not a valid category name: %s", dir, category, nameRule))
-			continue
+		if isName(category) {
+			m.CategoryDirs = append(m.CategoryDirs, category)
+		} else {
+			errs = append(errs, &PathError{dir, fmt.Errorf("%q is not a valid category name: %s", category, nameRule)})
+			if !keepRejected {
+				continue
+			}
 		}
 		names, err := subdirs(fsys, dir)
 		if err != nil {
@@ -291,33 +372,32 @@ func Load(fsys fs.FS) (*Marketplace, error) {
 		}
 		for _, name := range names {
 			p := Plugin{Category: category, Name: name}
+			rejected := false
 			if !isName(name) {
-				errs = append(errs, fmt.Errorf("%s: %q is not a valid plugin name: %s", p.Dir(), name, nameRule))
+				errs = append(errs, &PathError{p.Dir(), fmt.Errorf("%q is not a valid plugin name: %s", name, nameRule)})
+				rejected = true
+			} else if other, ok := seen[name]; ok {
+				errs = append(errs, &PathError{p.Dir(), fmt.Errorf("%s already has the name %q, and plugin names are unique (ADR 12)", other, name)})
+				rejected = true
+			} else {
+				seen[name] = p.Dir()
+			}
+			if rejected && !keepRejected {
 				continue
 			}
-			if other, ok := seen[name]; ok {
-				errs = append(errs, fmt.Errorf("%s: %s already has the name %q, and plugin names are unique (ADR 12)", p.Dir(), other, name))
-				continue
-			}
-			seen[name] = p.Dir()
 			p, perrs := loadPlugin(fsys, category, name)
 			errs = append(errs, perrs...)
-			if len(perrs) == 0 {
-				m.Plugins = append(m.Plugins, p)
-			}
+			m.Plugins = append(m.Plugins, p)
 		}
 	}
-	if err := errors.Join(errs...); err != nil {
-		return nil, err
-	}
-	return m, nil
+	return m, errors.Join(errs...)
 }
 
-func loadData(fsys fs.FS) (Data, error) {
+func loadData(fsys fs.FS, command string) (Data, error) {
 	var d Data
 	src, err := fs.ReadFile(fsys, DataFile)
 	if errors.Is(err, fs.ErrNotExist) {
-		return d, errors.New("not found; run cech build at the root of a marketplace with CECH's layout")
+		return d, fmt.Errorf("not found; run %s at the root of a marketplace with CECH's layout", command)
 	}
 	if err != nil {
 		return d, ReadError(err)
@@ -481,7 +561,7 @@ func loadPlugin(fsys fs.FS, category, name string) (Plugin, []error) {
 	p := Plugin{Category: category, Name: name}
 	var errs []error
 	fail := func(file string, err error) {
-		errs = append(errs, fmt.Errorf("%s: %w", file, err))
+		errs = append(errs, &PathError{file, err})
 	}
 
 	manifest, err := readFile(fsys, p.ManifestPath())
@@ -541,18 +621,25 @@ func readFile(fsys fs.FS, p string) ([]byte, error) {
 }
 
 func (p *Plugin) readManifest(src []byte) error {
+	// The fields are kept before the name is checked, so a validator
+	// still sees them when the name is rejected.
+	var top map[string]jsontext.Value
+	topErr := json.Unmarshal(src, &top)
+	if topErr == nil {
+		p.ManifestFields = top
+	}
 	name, ok, err := jsonedit.String(src, "name")
-	switch {
-	case err != nil:
+	if err != nil {
 		return err
+	}
+	if topErr != nil {
+		return topErr
+	}
+	switch {
 	case !ok:
 		return errors.New("name is missing")
 	case name != p.Name:
 		return fmt.Errorf("name is %q, not the folder's name %q", name, p.Name)
-	}
-	var top map[string]jsontext.Value
-	if err := json.Unmarshal(src, &top); err != nil {
-		return err
 	}
 	if author, ok := top["author"]; ok {
 		url, _, err := jsonedit.String(author, "url")
@@ -599,6 +686,7 @@ func (p *Plugin) readSkill(src []byte) error {
 	if err != nil {
 		return err
 	}
+	p.Skill = fm
 	name, err := fm.Str("name")
 	if err != nil {
 		return err

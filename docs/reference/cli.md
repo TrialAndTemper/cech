@@ -11,6 +11,7 @@ The golden files in `cli/internal/app/testdata/` hold the exact output of each c
 | `cech build` | Writes the files generated from a marketplace's sources ([Generated files](generated-files.md)) |
 | `cech eval --check` | Checks the eval cases in `evals/` without running an agent ([Evals](evals.md)) |
 | `cech init` | Pins one managed marketplace in a project ([Project configuration](project-config.md)) |
+| `cech validate` | Checks each plugin against CECH and Agent Skills rules offline |
 | `cech completion <shell>` | Prints a completion script for the shell to source |
 | `cech help [command]` | Prints the help of `cech` or of a command |
 
@@ -73,6 +74,60 @@ By default, stdout lists `created <path>` or `updated <path>` for each changed f
 A dry run uses `create <path>` or `update <path>`.
 JSON uses `mode` values `init` and `dry-run`, and `files` holds entries with `path` and `change` (`create` or `update`).
 On failure, `ok` is false, `files` is empty, and `errors` lists the findings.
+
+### `cech validate`
+
+`cech validate [--json]` reads a marketplace from the current directory and checks its plugins without writing files, contacting the network or running a harness.
+Use `-C DIR` or `--directory DIR` to check a different marketplace root.
+An empty `DIR` is a usage error.
+The command shares the marketplace loader with `cech build` and continues checking sources it can read when a source fails.
+It also checks a plugin whose folder name or manifest the loader rejects, so one source error does not hide the plugin's other findings.
+A `SKILL.md` the loader rejects, because it is missing or lacks frontmatter, a valid `name` or a `description`, is an error finding, and the other Markdown in its skill folder is still checked.
+A valid marketplace with no plugins passes.
+
+The command enforces these rules:
+
+- Plugin names start with the marketplace namespace followed by a hyphen, and category folders use a name from CECH or the extension's declared list.
+- Each plugin has one `SKILL.md` in `skills/<plugin>/`, with the same name as the plugin and its manifest.
+  The file name is in capitals on every file system, so a `skill.md` in a folder under `skills/` is an error even where the file system ignores case.
+  The manifest belongs in `.claude-plugin/plugin.json`, in lower case, and a `plugin.json` at the plugin root is forbidden in any case (`codex-root-plugin-manifest` in the [harness data file](harness-data.md)).
+  A harness reads a name in another case where the file system ignores case.
+- Omit `dependencies` when the plugin has none.
+  An extension declares a CECH dependency as an object with a `name` and omits `version`.
+  `cech build` fills in the `marketplace` from the pinned CECH release in the committed manifest.
+  The validator accepts that generated value or an absent key.
+  An extension's own dependency names no marketplace, neither in a `marketplace` key nor after `@` in a string such as `acme-prose@acme`.
+- Every skill sets `metadata.cech-managed-only` to quoted `"true"` or `"false"`.
+  `"false"` is an error when the plugin has a dependency, declares `hooks` or `mcpServers` in its manifest, or includes `hooks/hooks.json` or `.mcp.json` at the plugin root.
+  Other `metadata` entries are string pairs, and additional `cech-` metadata keys are errors.
+- `SKILL.md` has YAML frontmatter and Markdown instructions.
+  `description` is a non-blank string of up to 1024 characters.
+  When present, `compatibility` is a non-blank string of up to 500 characters, and `license` and `allowed-tools` are strings.
+  The revision and known fields of the Agent Skills specification are in `cli/internal/marketplace/skill-fields.toml`.
+- Relative Markdown links and images in the skill's Markdown files resolve to a file or directory within the skill folder, relative to the file containing the link.
+  The check uses the destination path and leaves fragment identifiers and external URLs to the renderer or caller.
+  A percent sign that starts no valid escape, as in `100%.md`, stays literal, as browsers keep it.
+  Each name in the path matches the case of the file or directory it names, so a link resolves alike on every file system.
+  Each Markdown file in the skill folder, `SKILL.md` included, is a file or a symlink to a file within the folder.
+  A link that does not resolve reports the destination alone, without the system's error, whose text differs by OS.
+
+Unknown frontmatter fields, `SKILL.md` files of at least 500 lines, absolute file links and reference chains produce warnings:
+
+- The warning for an unknown field names the first 12 characters of the specification revision.
+- A line count includes the frontmatter.
+- An absolute file link is a path from `/`, a Windows drive path such as `C:/guide.md`, or a `file:` URL.
+- A reference chain is a Markdown file that `SKILL.md` reaches only through another Markdown file.
+  An image or other asset is never a reference, so a reference file may link to an asset that `SKILL.md` does not.
+  A link definition that no link uses must resolve, but it is not a reference.
+
+Warnings alone exit 0.
+Errors exit 1, and an inaccessible source exits 3 when there is no validation error.
+Plain output prints `<path>: <severity>: <message>` for each finding on stdout and source errors on stderr.
+`--json` prints one object with `ok`, `findings` and `errors`.
+Each finding has `path` from the marketplace root, `severity` of `error` or `warning`, and `message`.
+`errors` lists source error messages: one for each path the loader or the check could not read, and one for each data file, folder name or manifest the loader rejected.
+
+`mise run lint:plugins` runs the command with a binary built from the checkout as part of `mise run check`.
 
 ## Output
 
