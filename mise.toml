@@ -98,7 +98,7 @@ description = "Lint the GitHub Actions workflows"
 run = ["actionlint .github/workflows/*.y*ml", "zizmor --offline --pedantic --strict-collection ."]
 
 [tasks."lint:adr"]
-description = "Check the ADRs: numbering, the index, and length"
+description = "Check the ADRs: numbering, the index, length, and links"
 run = "scripts/check-adr"
 
 # cech eval --check (ADR 25) on the eval cases in evals/, with the CLI
