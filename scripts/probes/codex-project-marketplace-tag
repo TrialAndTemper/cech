@@ -1,0 +1,63 @@
+#!/bin/sh
+# Probe of codex-project-marketplace-tag in the harness data file (ADR 9
+# item 4). Distinct catalogues at a tag and the default branch show what
+# Codex actually fetched. No session starts and no model is called.
+
+set -eu
+
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+readonly ROOT
+[ -r "${ROOT}/scripts/lib/common.sh" ] && [ -r "${ROOT}/scripts/lib/probe.sh" ] || {
+  printf 'codex-project-marketplace-tag: cannot read scripts/lib/common.sh or probe.sh\n' >&2
+  exit 2
+}
+# shellcheck source=../lib/common.sh
+. "${ROOT}/scripts/lib/common.sh"
+# shellcheck source=../lib/probe.sh
+. "${ROOT}/scripts/lib/probe.sh"
+PROG=codex-project-marketplace-tag
+readonly PROG
+
+commit_fixture() {
+  git -C "${mkt}" add -A || die "cannot stage the marketplace"
+  git -C "${mkt}" -c user.name=Acme -c user.email=probe@example.com -c commit.gpgsign=false \
+    commit -q -m "$1" || die "cannot commit the marketplace"
+}
+
+probe_start codex
+mkdir -p -- "${SCRATCH}/marketplace" || die "cannot make the marketplace directory"
+mkt=$(CDPATH='' cd -- "${SCRATCH}/marketplace" && pwd -P) || die "cannot read the marketplace path"
+git init -q -b main -- "${mkt}" || die "cannot initialise the marketplace"
+write_marketplace "${mkt}" acme-1-0-0 tagged
+write_plugin "${mkt}/plugins/tagged" tagged quillfeather
+commit_fixture tagged
+git -C "${mkt}" tag v1.0.0 || die "cannot tag the marketplace"
+write_marketplace "${mkt}" acme-1-0-0 unpinned
+write_plugin "${mkt}/plugins/unpinned" unpinned marrowstone
+commit_fixture unpinned
+
+new_project "${SCRATCH}/project"
+project=$(pwd -P) || die "cannot read the project's path"
+mkdir -p -- .codex || die "cannot create the project's .codex"
+
+for want in tagged unpinned; do
+  PROBE_HOME="${SCRATCH}/home-${want}"
+  mkdir -p -- "${PROBE_HOME}/.codex" || die "cannot create the probe home"
+  printf '[projects."%s"]\ntrust_level = "trusted"\n' "${project}" > "${PROBE_HOME}/.codex/config.toml" ||
+    die "cannot mark the project trusted"
+  {
+    printf '[marketplaces.acme-1-0-0]\nsource_type = "git"\nsource = "file://%s"\n' "${mkt}"
+    if [ "${want}" = tagged ]; then printf 'ref = "v1.0.0"\n'; fi
+    printf '\n[plugins."tagged@acme-1-0-0"]\nenabled = false\n[plugins."tagged@acme"]\nenabled = false\n'
+  } > .codex/config.toml || die "cannot write the project config"
+  must "codex did not fetch the ${want} catalogue" codex plugin marketplace upgrade acme-1-0-0
+  must "codex did not list the ${want} catalogue" codex plugin list
+  expect_out "^${want}@acme-1-0-0 " "codex did not select the ${want} catalogue"
+  refuse_out "^${want}@acme-1-0-0  *installed, enabled" "codex enabled ${want} without being asked"
+  if [ "${want}" = tagged ]; then
+    refuse_out '^unpinned@acme-1-0-0' "codex listed a plugin from the default branch despite the pin"
+  else
+    refuse_out '^tagged@acme-1-0-0' "codex listed the pinned plugin without a ref"
+  fi
+done
+probe_ok

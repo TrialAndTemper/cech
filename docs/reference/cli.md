@@ -10,6 +10,7 @@ The golden files in `cli/internal/app/testdata/` hold the exact output of each c
 | `cech version` | Prints `cech <version>`; with `--json`, one object with `version`, `go`, `os` and `arch` |
 | `cech build` | Writes the files generated from a marketplace's sources ([Generated files](generated-files.md)) |
 | `cech eval --check` | Checks the eval cases in `evals/` without running an agent ([Evals](evals.md)) |
+| `cech init` | Pins one managed marketplace in a project ([Project configuration](project-config.md)) |
 | `cech completion <shell>` | Prints a completion script for the shell to source |
 | `cech help [command]` | Prints the help of `cech` or of a command |
 
@@ -41,6 +42,37 @@ A denied read skips the rest of its case or folder.
 It also skips the check of minimum cases for the plugin it affects, or for every plugin when the denied folder is above the case folders, such as `evals/` or a category.
 An error says what was skipped.
 The command then exits 3, unless a finding or another error makes it exit 1.
+
+### `cech init`
+
+`cech init` creates [`.cech/config.toml`](project-config.md) and declares the pinned marketplace in `.claude/settings.json` and `.codex/config.toml`.
+It sets every plugin of the pinned catalogue to `false` under the versioned name and the bare namespace.
+Other settings keep their bytes, and existing files keep their mode.
+The command refuses symlinks at the settings paths or their parent directories.
+
+| Flag | Effect |
+| --- | --- |
+| `--source URL` | Uses this Git repository in a [supported form](project-config.md), defaulting to `https://github.com/TrialAndTemper/cech.git` |
+| `--ref TAG` | Pins this catalogue release tag, or the highest final release in SemVer order when omitted |
+| `--dry-run` | Reports the same plan without writing files |
+| `-C DIR` | Runs in this project root instead of the current directory |
+| `--json` | Prints one object with `mode`, `ok`, `files` and `errors` |
+
+Git fetches only the selected tag, and `init` checks the catalogue name against the marketplace namespace and tag.
+The source must [reserve catalogue release tag names](marketplace.md#release-builds) for tags throughout the lifetime of the repository.
+With no final release, pass `--ref` to choose a release candidate.
+If a branch has the same name as the selected tag, `init` exits 1 before it writes any files.
+An existing `.cech/config.toml` or marketplace or plugin entries under the namespace or any of its release names cause an error.
+Malformed settings and duplicate keys also cause an error.
+The command stages all three files, replaces each atomically, and reads each back before reporting success.
+If publishing, reading back or reporting the result fails, it attempts to roll back each file it published.
+It preserves edits it detects before restoring or removing a file and reports paths it could not roll back.
+A save by another process between the check and the restore or removal can be lost.
+
+By default, stdout lists `created <path>` or `updated <path>` for each changed file in path order.
+A dry run uses `create <path>` or `update <path>`.
+JSON uses `mode` values `init` and `dry-run`, and `files` holds entries with `path` and `change` (`create` or `update`).
+On failure, `ok` is false, `files` is empty, and `errors` lists the findings.
 
 ## Output
 

@@ -9,6 +9,7 @@ Available Commands:
   completion  print the completion script of a shell
   eval        check the eval cases in evals/ without running an agent
   help        print the help of cech or of a command
+  init        pin a marketplace in the project settings of both harnesses
   version     print the version of cech
 
 Flags:
@@ -81,6 +82,19 @@ Usage:
 
 Flags:
   -h, --help   help for help
+=== cech init
+pin a marketplace in the project settings of both harnesses
+
+Usage:
+  cech init [flags]
+
+Flags:
+  -C, --directory string   run in this project directory instead of the current one (default ".")
+      --dry-run            write nothing, and list the files init would change
+  -h, --help               help for init
+      --json               print one JSON object with the mode, whether init passed, files and errors
+      --ref string         pin this release tag, or use the highest final release when omitted
+      --source string      Git URL of the marketplace (default "https://github.com/TrialAndTemper/cech.git")
 === cech version
 Print the version of cech.
 

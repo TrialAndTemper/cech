@@ -1,0 +1,3 @@
+create .cech/config.toml
+update .claude/settings.json
+update .codex/config.toml

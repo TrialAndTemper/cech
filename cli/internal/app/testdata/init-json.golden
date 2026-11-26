@@ -1,0 +1,1 @@
+{"mode":"init","ok":true,"files":[{"path":".cech/config.toml","change":"create"},{"path":".claude/settings.json","change":"create"},{"path":".codex/config.toml","change":"create"}],"errors":[]}
