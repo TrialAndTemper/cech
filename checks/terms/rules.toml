@@ -1,6 +1,6 @@
 # Term check, tier 1: generic rules (ADR 4).
 # These name no private organisation. They flag shapes that suggest
-# content copied from a private environment. gitleaks' own secret rules
+# content copied from a private environment. Betterleaks' default secret rules
 # run alongside them.
 #
 # A false positive gets an allowlist entry here, or the inline marker
