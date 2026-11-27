@@ -72,7 +72,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
 17. A case's arms run in one batch, as ADR 26 item 2 defines it, with the cheapest model of each harness.
     Test: to be written
 18. A workflow builds the image from `images/eval/Containerfile`, with each base image pinned by digest and each harness at an exact version with its checksum, the newest release at least a week old (ADR 5 item 10), and publishes it to the GitHub container registry as a public package.
-    It runs when started by hand and on a push to `main` that changes `images/eval/`, and only its publishing job may write packages.
+    It runs when started by hand and on a push to `main` that changes `images/eval/`, publishes only from `main`, and only its publishing job may write packages.
     Test: to be written
 19. The image holds Codex and the pinned lockfile of Claude Code, but not Claude Code itself.
     `cech eval` installs Claude Code from that lockfile once per image, into a folder in the user's cache.
