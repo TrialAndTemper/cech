@@ -1,0 +1,21 @@
+family = "content"
+expect = "better"
+claim = "A commit message ends with a Change-Kind trailer."
+
+[[graders]]
+name = "reply-trailer"
+type = "regex"
+pattern = 'Change-Kind: fix\s*$'
+
+[[graders]]
+name = "file-written"
+type = "file_exists"
+path = "COMMIT_MSG"
+
+[recordings.claude-code]
+pass = ["a"]
+fail = ["b"]
+
+[recordings.codex]
+pass = ["a"]
+fail = ["b"]
