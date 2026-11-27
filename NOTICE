@@ -20,3 +20,8 @@ CODE_OF_CONDUCT.md
   Source and licensed under CC BY-SA 4.0,
   https://creativecommons.org/licenses/by-sa/4.0/
   The adaptation is licensed under CC BY-SA 4.0, not MIT.
+
+images/eval/licenses/codex/
+  Licence and notice files of Codex, from https://github.com/openai/codex
+  at rust-v0.171.0, and of the bubblewrap and ripgrep builds it bundles,
+  which the eval image passes on with Codex; each keeps its own licence.
