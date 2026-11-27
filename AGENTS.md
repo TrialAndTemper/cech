@@ -4,8 +4,7 @@
 
 The root of CECH, a marketplace of agent skills for Claude Code and Codex that organisations extend rather than fork ([README](README.md)).
 It has no skills yet: the tree holds the decision records, the pages on what CECH does now, the guides to one job each, a first `cech` CLI that prints its version, generates a marketplace's files, validates a marketplace's plugins, checks a marketplace's eval cases and sets up a project with a marketplace release, the gates that check every change, and their tests.
-This is the only `AGENTS.md` layer, so it answers for every path.
-An `AGENTS.md` in an eval fixture project (`project/` or `project.staged/`), whether under `evals/` or in a fixture marketplace under `cli/internal/app/testdata/`, is test data for eval runs, not a layer.
+This layer answers for every path, with [`images/AGENTS.md`](images/AGENTS.md) adding the rules for container images; an `AGENTS.md` in an eval fixture project (`project/` or `project.staged/`), whether under `evals/` or in a fixture marketplace under `cli/internal/app/testdata/`, is test data for eval runs, not a layer.
 
 ## What belongs to this layer?
 
@@ -14,7 +13,7 @@ People and agents follow the same rules: [CONTRIBUTING.md](CONTRIBUTING.md) says
 
 ## Local boundaries
 
-A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths and never weakens one from this file.
+A lower `AGENTS.md`, such as `images/AGENTS.md`, adds or narrows rules for its own paths and never weakens one from this file.
 
 - The ADRs in `docs/adr/` record decisions and their reasons, not the detail that carries them out ([ADR 1](docs/adr/0001-record-architecture-decisions.md) item 2): what CECH does now is in `docs/reference/` and the code, the guides are in `docs/guides/`, how contributors work is in `CONTRIBUTING.md`, and a change's own rules and tests are in `changes/` ([ADR 2](docs/adr/0002-where-each-kind-of-text-lives.md)).
   Read the ADRs a change touches before designing it; a new or reversed decision needs a new ADR or a change to an accepted one, in the form ADR 1 item 5 sets.
@@ -61,10 +60,11 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 | `.claude-plugin/` | The marketplace catalogue `marketplace.json`, which `cech build` generates |
 | `checks/` | Public tiers of the term check; the private tier lives outside git |
 | `cli/` | The `cech` CLI, Go module `github.com/TrialAndTemper/cech/cli`: `cmd/cech` for `main`, `internal/` for the rest, golden files and fixture marketplaces in `testdata/`, linter settings in `.golangci.yml`; `internal/marketplace/skill-fields.toml` pins the Agent Skills fields for `cech validate` |
+| `images/` | Container images that CECH builds and publishes, with their own layer, [`images/AGENTS.md`](images/AGENTS.md) |
 | `test/` | bats suites for the scripts and tasks; a script change adds the cases, and the hand checks in the pull request, that [CONTRIBUTING.md](CONTRIBUTING.md#writing) asks for |
 | `mise.toml` | Exact tool pins, every task, and the install hook that turns the git hooks on; the single entry point for the gates |
 | `mise.lock` | Downloads and checksums for each pin and platform, or only the version of a pin built from source, written by `mise lock` |
-| `.github/` | The CI workflow, the approval diff, vulnerability check and harness probe workflows, issue forms, pull request template, and the hand-written code owners file, which says who reviews which paths ([ADR 13](docs/adr/0013-attribution.md) item 4) |
+| `.github/` | The CI workflow, the approval diff, vulnerability check, harness probe and eval image workflows, issue forms, pull request template, and the hand-written code owners file, which says who reviews which paths ([ADR 13](docs/adr/0013-attribution.md) item 4) |
 | `.rumdl.toml` | Markdown lint and format settings: sentence per line, no line limit; leaves out eval recordings and routing rows, and lets eval prompts start without a heading |
 | `lychee.toml` | Link check settings: file types, hidden files, and the paths left out (`.git/`, eval recordings) |
 | `.shellcheckrc` | shellcheck settings for every shell file |
