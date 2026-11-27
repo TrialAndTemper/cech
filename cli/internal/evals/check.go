@@ -703,7 +703,7 @@ func (c *checker) checkHarnessRecordings(p marketplace.Plugin, dir, harness stri
 			continue
 		}
 		c.res.Recordings++
-		r, finds, err := readRecording(c.fsys, rd, harness)
+		r, finds, err := readRecording(c.fsys, rd, harness, false)
 		if err != nil {
 			return err
 		}
