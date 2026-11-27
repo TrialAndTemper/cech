@@ -18,6 +18,7 @@ These work the same in CECH and in an extension.
 
 - [Add a plugin](add-a-plugin.md): the skill and manifest you write, the files `cech build` generates from them, and the checks a new plugin passes.
 - [Write a plugin's evals](plugin-evals.md): the fixture project, routing rows, cases and recordings that show a skill works on both harnesses, and the check that runs on them.
+- [Run the release check](release-check.md): the runs with a real model that show each new or changed skill works on both harnesses before a release, and the report they give.
 
 ## Writing a guide
 
