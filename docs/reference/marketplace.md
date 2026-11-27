@@ -83,3 +83,26 @@ For copies made with a skill installer from a private source:
 
 - do not share them through a skills.sh pack: its docs call a pack "unlisted, not access-controlled", so anyone with its link can install it;
 - set `DISABLE_TELEMETRY=1` for every `npx skills` command, which otherwise can send source and skill names (checked in `skills` 1.7.4).
+
+## Measuring CECH's skills
+
+No CECH plugin, skill, hook or command sends telemetry ([ADR 28](../adr/0028-telemetry.md) item 1).
+An organisation can measure CECH's skills, or an extension's, in its own harness telemetry, sent to an endpoint it chooses.
+What follows was checked on 2026-11-18 against the [Claude Code monitoring docs](https://code.claude.com/docs/en/monitoring-usage), for Claude Code 2.1.324, and on 2026-11-26 against the [Codex advanced config docs](https://learn.chatgpt.com/docs/config-file/config-advanced), with Codex CLI 0.171.0 installed.
+What each harness sends its vendor was checked on 2026-12-14 against the [Claude Code data usage docs](https://code.claude.com/docs/en/data-usage) and Codex CLI 0.171.0's source.
+
+### Claude Code
+
+- Telemetry is on with `CLAUDE_CODE_ENABLE_TELEMETRY=1` and an exporter, such as `OTEL_LOGS_EXPORTER=otlp` and `OTEL_METRICS_EXPORTER=otlp` with the `OTEL_EXPORTER_OTLP_*` endpoint settings.
+- `OTEL_LOG_TOOL_DETAILS=1` names every skill, tool and plugin, CECH's included, and adds `skill.name` and `plugin.name` to the token and cost metrics, so use can be grouped by CECH skill.
+- Without it, a third-party skill is logged as `custom_skill` on `claude_code.skill_activated` and as `third-party` on the token and cost metrics, and a third-party plugin as `third-party`.
+- The `claude_code.skill_activated` event names the skill in `skill.name`, and `claude_code.plugin_loaded` names the plugin, its marketplace and, with `OTEL_LOG_TOOL_DETAILS=1`, its version.
+- A CECH plugin's version is its catalogue release ([Release builds](#release-builds)), so `plugin.version` ties a change in a metric to a release.
+- Apart from this export, Claude Code sends Anthropic usage metrics and, on a subscription, error reports by default; `DISABLE_TELEMETRY=1` turns off the metrics and its feature-flag fetching, and `DISABLE_ERROR_REPORTING=1` the error reports.
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` turns off both, and also auto-updates and `/feedback`; with it, the export still works.
+
+### Codex
+
+- Telemetry is on with an `[otel]` table in `config.toml` that names an exporter, `otlp-http` or `otlp-grpc`.
+- The `skill.injected` metric counts the skills Codex adds to a run, by skill and status; Codex logs no event per skill load and no skill version.
+- Apart from this export, Codex sends OpenAI metrics and analytics events by default, the events naming the skills and plugins a session uses, CECH's included; `[analytics] enabled = false` in `config.toml` turns them off and keeps the export, and no environment variable does.
