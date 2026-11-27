@@ -1,0 +1,11 @@
+family = "trigger"
+expect = "load"
+difficulty = "easy"
+
+[recordings.claude-code]
+pass = ["a"]
+fail = ["b"]
+
+[recordings.codex]
+pass = ["a"]
+fail = ["b"]

@@ -28,7 +28,9 @@ var harnesses = []string{harnessClaude, harnessCodex}
 // recording is one recorded run of a case on one harness (spec rules 20
 // to 22), as its graders and the load detectors read it.
 type recording struct {
-	harness     string
+	harness string
+	// live is set for a live run's folder, whose paths are not checked.
+	live        bool
 	lastMessage string
 	// toolUses are Claude Code's tool_use blocks.
 	toolUses []toolUse
@@ -87,6 +89,36 @@ func localPath(s string) bool {
 	return false
 }
 
+// localPathRuns finds each local path as localPath defines one: a local
+// prefix, or a drive letter and :\ at the start of a word, with the
+// path parts after it.
+var localPathRuns = func() *regexp.Regexp {
+	prefixes := make([]string, len(localPaths))
+	for i, p := range localPaths {
+		prefixes[i] = regexp.QuoteMeta(p)
+	}
+	return regexp.MustCompile(`(?:` + strings.Join(prefixes, "|") + `)[A-Za-z0-9._@+~/-]*|\b[A-Za-z]:\\[A-Za-z0-9._@+~\\/-]*`)
+}()
+
+// RemovePaths replaces each local path in s, and only the path, with
+// "[path removed]", so a message from cech on the host, which the report
+// and run.json give, names nothing from the machine it ran on.
+// Placeholder paths, such as /cech/workspace/tmp/x, are kept.
+func RemovePaths(s string) string {
+	if !localPath(s) {
+		return s
+	}
+	var b strings.Builder
+	at := 0
+	for _, m := range placeholderPaths.FindAllStringIndex(s, -1) {
+		b.WriteString(localPathRuns.ReplaceAllString(s[at:m[0]], "[path removed]"))
+		b.WriteString(s[m[0]:m[1]])
+		at = m[1]
+	}
+	b.WriteString(localPathRuns.ReplaceAllString(s[at:], "[path removed]"))
+	return b.String()
+}
+
 // wordByte reports whether b is an ASCII letter, digit or _.
 func wordByte(b byte) bool {
 	c := b | 0x20
@@ -95,9 +127,13 @@ func wordByte(b byte) bool {
 
 // readRecording reads the recording folder dir of a run on harness. It
 // returns every problem it finds; a recording with problems is not
-// graded.
-func readRecording(fsys fs.FS, dir, harness string) (*recording, []Finding, error) {
-	r := &recording{harness: harness, files: map[string]string{}, results: map[string]bool{}}
+// graded. The parameter live is set for the folder of a live run of
+// cech eval, which may also hold the result files (ResultFiles) and
+// whose strings and paths are not checked for local paths: the run's
+// container holds none of the host's, and a run admitted as a recording
+// is checked then.
+func readRecording(fsys fs.FS, dir, harness string, live bool) (*recording, []Finding, error) {
+	r := &recording{harness: harness, live: live, files: map[string]string{}, results: map[string]bool{}}
 	var finds []Finding
 	bad := func(p, format string, a ...any) { finds = append(finds, Finding{p, fmt.Sprintf(format, a...)}) }
 	badAt := func(p string) func(string) { return func(msg string) { bad(p, "%s", msg) } }
@@ -168,7 +204,7 @@ func readRecording(fsys fs.FS, dir, harness string) (*recording, []Finding, erro
 			switch {
 			case line == "":
 				bad(createdPath, "has an empty line")
-			case localPath(line):
+			case !live && localPath(line):
 				bad(createdPath, "%q holds a local path", line)
 			case !inWorkspace:
 				bad(createdPath, "%q is not a file in workspace/", line)
@@ -188,6 +224,9 @@ func readRecording(fsys fs.FS, dir, harness string) (*recording, []Finding, erro
 		switch e.Name() {
 		case "trace.jsonl", "created.txt", "workspace":
 		default:
+			if live && slices.Contains(ResultFiles, e.Name()) {
+				continue
+			}
 			bad(path.Join(dir, e.Name()), "is not trace.jsonl, workspace/ or created.txt")
 		}
 	}
@@ -198,7 +237,7 @@ func readRecording(fsys fs.FS, dir, harness string) (*recording, []Finding, erro
 // its type to line, which returns its problems, and whether the type is
 // one the trim keeps (spec rule 21). The line of type last must end the
 // trace. It returns each way the trace breaks spec rules 21 and 22.
-func readLines(src []byte, last, keep string, line func(obj map[string]jsontext.Value, typ string) ([]string, bool)) []string {
+func readLines(src []byte, last, keep string, paths bool, line func(obj map[string]jsontext.Value, typ string) ([]string, bool)) []string {
 	var probs []string
 	sc := bufio.NewScanner(bytes.NewReader(src))
 	sc.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
@@ -213,8 +252,10 @@ func readLines(src []byte, last, keep string, line func(obj map[string]jsontext.
 		if lasts > 0 {
 			probs = append(probs, fmt.Sprintf("line %d comes after the %s line, which must be the last", n, last))
 		}
-		for _, msg := range localStrings(text) {
-			probs = append(probs, fmt.Sprintf("line %d: %s", n, msg))
+		if paths {
+			for _, msg := range localStrings(text) {
+				probs = append(probs, fmt.Sprintf("line %d: %s", n, msg))
+			}
 		}
 		// json/v2 reads strictly: a repeated name, invalid UTF-8 or a lone
 		// surrogate makes the line no JSON object, so the error says which.
@@ -245,7 +286,7 @@ func readLines(src []byte, last, keep string, line func(obj map[string]jsontext.
 
 // readClaudeTrace reads a trace of claude -p --output-format stream-json.
 func (r *recording) readClaudeTrace(src []byte) []string {
-	return readLines(src, "result", "assistant lines, user lines and the result line", func(obj map[string]jsontext.Value, typ string) ([]string, bool) {
+	return readLines(src, "result", "assistant lines, user lines and the result line", !r.live, func(obj map[string]jsontext.Value, typ string) ([]string, bool) {
 		switch typ {
 		case "assistant":
 			return r.readAssistant(obj), true
@@ -260,7 +301,7 @@ func (r *recording) readClaudeTrace(src []byte) []string {
 
 // readCodexTrace reads a trace of codex exec --json.
 func (r *recording) readCodexTrace(src []byte) []string {
-	return readLines(src, "turn.completed", "item.completed lines and the turn.completed line", func(obj map[string]jsontext.Value, typ string) ([]string, bool) {
+	return readLines(src, "turn.completed", "item.completed lines and the turn.completed line", !r.live, func(obj map[string]jsontext.Value, typ string) ([]string, bool) {
 		switch typ {
 		case "item.completed":
 			return r.readItem(obj), true
