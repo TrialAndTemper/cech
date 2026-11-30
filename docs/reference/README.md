@@ -2,6 +2,7 @@
 
 These pages describe what CECH does now, for the files, commands and checks that users, scripts and extensions rely on ([ADR 2](../adr/0002-where-each-kind-of-text-lives.md) item 2).
 They cover only what exists: behaviour that is not built yet is in its change's folder under `changes/`, not here.
+The steps of a job, such as writing a plugin's evals, are in the [guides](../guides/README.md).
 The reason behind each choice is in the [ADRs](../adr/README.md), and how to contribute is in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 A change to behaviour that a page describes updates the page in the same commit.

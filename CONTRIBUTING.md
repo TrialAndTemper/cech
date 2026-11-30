@@ -1,13 +1,13 @@
 # Contributing to CECH
 
 Thank you for helping.
-This guide covers set-up, the gates, writing, commits, issues, pull requests and keeping CECH vendor-neutral.
+This page covers set-up, the gates, writing, commits, issues, pull requests and keeping CECH vendor-neutral.
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 Report security problems privately, as [SECURITY.md](SECURITY.md) explains, not in an issue.
 
 ## Before you start
 
-The [architecture decision records](docs/adr/README.md) (ADRs) hold the decisions CECH rests on and the reasons for them, and the [reference](docs/reference/README.md) describes what CECH does now.
+The [architecture decision records](docs/adr/README.md) (ADRs) hold the decisions CECH rests on and the reasons for them, the [reference](docs/reference/README.md) describes what CECH does now, and the [guides](docs/guides/README.md) walk through one job each, step by step.
 A change that fits the accepted ADRs needs no new one.
 A new or reversed decision, or a change that adds repo-wide machinery such as a command, a hook or a file format, needs a new ADR or a change to an accepted one ([ADR 1](docs/adr/0001-record-architecture-decisions.md)).
 An ADR holds no detail such as keys, flags and messages: a change to such detail edits its reference page, or has a spec in `changes/`, with a test for each rule, as [changes/README.md](changes/README.md) explains.
@@ -118,6 +118,7 @@ Output that scripts rely on ([the CLI reference](docs/reference/cli.md)) has gol
 
 `mise run lint:evals`, the eval gate, builds `cech` from the checkout, as `build:check` does, and runs `cech eval --check` on the eval folders in `evals/` ([ADR 25](docs/adr/0025-evals.md) item 5).
 It runs no agent; [Evals](docs/reference/evals.md) says what it checks, what an eval folder holds and how a recorded run is trimmed.
+[Write a plugin's evals](docs/guides/plugin-evals.md) walks through making an eval folder and reading the check's result.
 
 ### Optional git hooks
 
