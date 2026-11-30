@@ -191,16 +191,29 @@ func (h *Harness) Run(ctx context.Context, arm releasecheck.Arm, n, attempt int)
 		return releasecheck.Outcome{Abort: fmt.Errorf("%s: %w", rel, err)}
 	}
 	tel, terr := h.Sink.Run(r.ID)
-	if werr := writeTelemetry(abs, tel); werr != nil {
+	if werr := writeTelemetry(abs, tel, rs.Redactor); werr != nil {
 		return releasecheck.Outcome{Abort: werr}
 	}
 	if rs.Err == nil && terr != nil {
 		// A run whose telemetry cannot be read counts as a run that
 		// errors (criterion 24); run.json says so, for a later cech
 		// eval.
-		rs.Err = fmt.Errorf("telemetry: %w", terr)
+		rs.Err = rs.Redactor.Error(fmt.Errorf("telemetry: %w", terr))
 		if merr := markError(abs, rs.Err); merr != nil {
 			return releasecheck.Outcome{Abort: merr}
+		}
+	}
+	// What a run could write passed through rs.Redactor; a credential
+	// still in its folder came by a way it missed, so nothing of the run
+	// is kept (criterion 20).
+	leaked, lerr := holdsCredential(abs, rs.Redactor)
+	if lerr != nil {
+		return releasecheck.Outcome{Abort: lerr}
+	}
+	if leaked {
+		rs.Err = errLeaked
+		if werr := keepOnlyError(abs, rs.Err); werr != nil {
+			return releasecheck.Outcome{Abort: werr}
 		}
 	}
 	// The key goes with a run that errored too, so only a later check
@@ -360,7 +373,66 @@ func markError(dir string, err error) error {
 	return os.WriteFile(p, append(out, '\n'), 0o600)
 }
 
-func writeTelemetry(dir string, t otlpsink.Telemetry) error {
+// errLeaked is why a run counts as one that errors when its folder held
+// a credential after it was written.
+var errLeaked = errors.New("the run's results held a credential, so none of them are kept")
+
+// holdsCredential reports whether a file of the run folder dir, or its
+// path within it, holds a credential of red.
+func holdsCredential(dir string, red evalrun.Redactor) (bool, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = root.Close() }()
+	fsys := root.FS()
+	found := false
+	err = fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || found {
+			return err
+		}
+		if red.Holds([]byte(p)) {
+			found = true
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		src, err := fs.ReadFile(fsys, p)
+		if err != nil {
+			return err
+		}
+		found = red.Holds(src)
+		return nil
+	})
+	return found, err
+}
+
+// keepOnlyError empties the run folder dir but for a run.json that gives
+// err, with what it said of the run otherwise.
+func keepOnlyError(dir string, err error) error {
+	var f runFile
+	src, rerr := os.ReadFile(filepath.Join(dir, runName)) // #nosec G304 -- a run folder of this commit's results
+	if rerr != nil || json.Unmarshal(src, &f) != nil {
+		f = runFile{}
+	}
+	f.Error = err.Error()
+	out, merr := json.Marshal(f, json.Deterministic(true))
+	if merr != nil {
+		return merr
+	}
+	if rerr := os.RemoveAll(dir); rerr != nil {
+		return rerr
+	}
+	if merr := os.MkdirAll(dir, 0o750); merr != nil {
+		return merr
+	}
+	return os.WriteFile(filepath.Join(dir, runName), append(out, '\n'), 0o600)
+}
+
+// writeTelemetry writes the run's telemetry.json, with red's credentials
+// replaced, as anything in the run's container can post to the sink.
+func writeTelemetry(dir string, t otlpsink.Telemetry, red evalrun.Redactor) error {
 	f := telemetryFile{
 		InputTokens: t.InputTokens, OutputTokens: t.OutputTokens, CacheReadTokens: t.CacheReadTokens,
 		CacheCreationTokens: t.CacheCreationTokens, Requests: t.Requests, MaxAttempt: t.MaxAttempt,
@@ -376,7 +448,7 @@ func writeTelemetry(dir string, t otlpsink.Telemetry) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, telemetryName), append(out, '\n'), 0o600)
+	return os.WriteFile(filepath.Join(dir, telemetryName), red.Bytes(append(out, '\n')), 0o600)
 }
 
 func readTelemetry(dir string) (telemetryFile, bool) {

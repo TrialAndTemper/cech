@@ -36,6 +36,11 @@ type fakeRunner struct {
 	loaded evalrun.Loaded
 	// runErr is the error a run ends with; execErr the runner's own.
 	runErr, execErr error
+	// red is the run's Redactor, and leak the name and contents of a
+	// file each run writes in its workspace, as a way the Redactor
+	// missed.
+	red        evalrun.Redactor
+	leak, body string
 }
 
 func (f *fakeRunner) Execute(_ context.Context, r evalrun.Run, _ string) (evalrun.Result, error) {
@@ -59,7 +64,12 @@ func (f *fakeRunner) Execute(_ context.Context, r evalrun.Run, _ string) (evalru
 			return evalrun.Result{}, err
 		}
 	}
-	return evalrun.Result{Err: f.runErr, Loaded: f.loaded}, nil
+	if f.leak != "" {
+		if err := os.WriteFile(filepath.Join(r.Out, "workspace", f.leak), []byte(f.body), 0o600); err != nil {
+			return evalrun.Result{}, err
+		}
+	}
+	return evalrun.Result{Err: f.runErr, Loaded: f.loaded, Redactor: f.red}, nil
 }
 
 // fakeSink gives each run the same telemetry, or err.
@@ -217,6 +227,62 @@ func TestRunErrors(t *testing.T) {
 	}
 }
 
+// TestRunRedactsCredentials checks that a credential the run could read
+// is replaced in what Run writes of it, its telemetry and a telemetry
+// error included, and that a run whose folder still holds one, in a
+// file or a path, keeps only its error, which a later check reuses
+// (criterion 20).
+func TestRunRedactsCredentials(t *testing.T) {
+	const token = "sk-ant-api03-TEST-0123456789abcdef"
+	a := arm("cech-example-trailer", releasecheck.ArmWith)
+	t.Run("telemetry", func(t *testing.T) {
+		h, f := newHarness(t)
+		f.red = evalrun.NewRedactor(token)
+		h.Sink = fakeSink{t: otlpsink.Telemetry{InputTokens: 10, Skills: []string{token}}}
+		if o := h.Run(t.Context(), a, 1, 1); !o.Pass {
+			t.Fatalf("outcome %+v; want a pass", o)
+		}
+		tel, err := os.ReadFile(filepath.Join(h.abs(h.runDir(a, 1, false)), telemetryName))
+		if err != nil || strings.Contains(string(tel), token) || !strings.Contains(string(tel), evalrun.CredentialRemoved) {
+			t.Errorf("telemetry.json = %q, %v; want the credential replaced", tel, err)
+		}
+		h.Sink = fakeSink{err: errors.New("bad export from " + token)}
+		o := h.Run(t.Context(), a, 2, 1)
+		msg, errored := h.erroredBefore(h.runDir(a, 2, false))
+		if !o.Err || strings.Contains(o.Cause.Error(), token) || !errored || strings.Contains(msg, token) {
+			t.Errorf("outcome %+v, run.json error %q; want a telemetry error with the credential replaced", o, msg)
+		}
+	})
+	for _, tc := range []struct{ name, leak, body string }{
+		{"file", "leak.txt", "KEY=" + token + "\n"},
+		{"path", token + ".txt", "x\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, f := newHarness(t)
+			f.red, f.leak, f.body = evalrun.NewRedactor(token), tc.leak, tc.body
+			o := h.Run(t.Context(), a, 1, 1)
+			if !o.Err || o.Cause.Error() != errLeaked.Error() {
+				t.Errorf("outcome %+v; want a run that errors for the credential", o)
+			}
+			entries, err := os.ReadDir(h.abs(h.runDir(a, 1, false)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, e := range entries {
+				names = append(names, e.Name())
+			}
+			if !slices.Equal(names, []string{keyFile, runName}) {
+				t.Errorf("the run folder holds %v; want only %s and %s", names, keyFile, runName)
+			}
+			runs := len(f.runs)
+			if o := h.Run(t.Context(), a, 1, 1); !o.Err || len(f.runs) != runs {
+				t.Errorf("outcome %+v after %d new runs; want the kept error, and no run", o, len(f.runs)-runs)
+			}
+		})
+	}
+}
+
 // TestRunResumesARerun checks that a later check keeps a rerun in its
 // first run's place, and does not make the first run again: criterion
 // 9's rerun takes its place for good.
@@ -276,7 +342,7 @@ func writeRun(t *testing.T, h *Harness, a releasecheck.Arm, n int, rerun bool, f
 	if err := writeKey(dir, h.Key); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeTelemetry(dir, otlpsink.Telemetry{InputTokens: first, FirstInput: first, FirstInputSeen: true, CostUSD: 0.01, CostReported: true}); err != nil {
+	if err := writeTelemetry(dir, otlpsink.Telemetry{InputTokens: first, FirstInput: first, FirstInputSeen: true, CostUSD: 0.01, CostReported: true}, evalrun.Redactor{}); err != nil {
 		t.Fatal(err)
 	}
 	loaded, _ := json.Marshal(evalrun.Loaded{Plugins: []string{}, Skills: append([]string{"builtin"}, skills...), MCPServers: []string{}})
