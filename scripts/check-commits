@@ -22,7 +22,12 @@
 #   - a `Signed-off-by:` trailer whose email is the author's. With
 #     --message the author is the one git will record, which git passes
 #     to the commit-msg hook; with no author configured, any sign-off
-#     passes.
+#     passes;
+#   - each `Refs: #N` and `Co-authored-by:` line in the trailer block
+#     that git reads, and no `Refs #N` line without the colon. Keys
+#     match in any case, as git reads them; a Refs line is one that
+#     holds only the key, an optional colon and #N, while any line that
+#     starts with the Co-authored-by key counts.
 # A message whose header starts with `fixup!`, `squash!` or `amend!`
 # passes in --message mode, so `git commit --fixup` works, and fails in
 # the other modes until it is folded in with `git rebase --autosquash`.
@@ -32,7 +37,8 @@
 # Findings name the commit and the rule, never the message text, which
 # could hold a private term (ADR 4).
 #
-# Requires: git, and the POSIX awk, sed, tr, wc and mktemp.
+# Requires: git >= 2.19 (interpret-trailers --no-divider), and the
+# POSIX awk, sed, tr, wc and mktemp.
 #
 # Exit status: 0 clean, 1 findings, 2 the check could not run.
 
@@ -66,8 +72,9 @@ Usage: mise run commits -- [--message FILE | --range RANGE]
 
 Each message needs a Conventional Commits header of at most 72
 characters, a blank line after it, and a Signed-off-by: trailer that
-carries the author's email. fixup!, squash! and amend! commits pass
-only in --message mode.
+carries the author's email. Refs: #N lines (colon included) and
+Co-authored-by: lines must be in the trailer block. fixup!, squash! and
+amend! commits pass only in --message mode.
 Exit status: 0 clean, 1 findings, 2 the check could not run.
 EOF
 }
@@ -195,6 +202,64 @@ check_header() {
   fi
 }
 
+# check_trailers <where> <file>: every Refs: #N and Co-authored-by:
+# line after the header is one of the trailers git parsed into
+# SCRATCH/trailers, and no Refs #N line lacks its colon. awk joins an
+# indented line onto a Co-authored-by: line, as git does, so a folded
+# value matches, but onto no other line, so an indented line under a
+# misplaced Refs: line cannot hide it. It writes each line in
+# lower case as `key: value`, the form --parse writes, and uses up one
+# parsed line for each message line. It prints the kinds of findings,
+# so no message text reaches them.
+check_trailers() {
+  local where
+  where=$1
+  awk '
+    function trim(s) {
+      sub(/^[ \t]+/, "", s)
+      sub(/[ \t]+$/, "", s)
+      return s
+    }
+    function norm(s, colon) {
+      colon = index(s, ":")
+      return trim(substr(s, 1, colon - 1)) ": " trim(substr(s, colon + 1))
+    }
+    # check <line>: match one whole message line, folds joined.
+    function check(line, kind) {
+      if (line ~ /^refs[ \t]*#[0-9]+[ \t]*$/) bare = 1
+      else if (line ~ /^refs[ \t]*:[ \t]*#[0-9]+[ \t]*$/) kind = "refs"
+      else if (line ~ /^co-authored-by[ \t]*:/) kind = "coauthor"
+      if (kind == "") return
+      if (parsed[norm(line)] > 0) parsed[norm(line)]--
+      else outside[kind] = 1
+    }
+    { line = tolower($0); sub(/\r$/, "", line) }
+    FILENAME == ARGV[1] { parsed[norm(line)]++; next }
+    FNR == 1 { next }
+    line ~ /^[ \t]/ && held ~ /^co-authored-by[ \t]*:/ {
+      held = held " " trim(line)
+      next
+    }
+    { check(held); held = line }
+    END {
+      check(held)
+      if (bare) print "bare"
+      if (outside["refs"]) print "refs"
+      if (outside["coauthor"]) print "coauthor"
+    }
+  ' "${SCRATCH}/trailers" "$2" > "${SCRATCH}/misplaced" ||
+    die "awk failed"
+  if grep -qx bare "${SCRATCH}/misplaced"; then
+    finding "${where}" "a Refs #N line lacks the colon of a Refs: #N trailer"
+  fi
+  if grep -qx refs "${SCRATCH}/misplaced"; then
+    finding "${where}" "a Refs: line is outside the trailer block"
+  fi
+  if grep -qx coauthor "${SCRATCH}/misplaced"; then
+    finding "${where}" "a Co-authored-by: line is outside the trailer block"
+  fi
+}
+
 # check_message <where> <file> [<author email>]: every rule on one
 # message, already cleaned as git stores it.
 check_message() {
@@ -224,7 +289,9 @@ check_message() {
     finding "${where}" "line 2 is not blank"
   fi
 
-  git -C "${ROOT}" interpret-trailers --parse < "${file}" > "${SCRATCH}/trailers" ||
+  # A commit message has no patch after a --- line, as git commit -s and
+  # git log %(trailers) read it.
+  git -C "${ROOT}" interpret-trailers --parse --no-divider < "${file}" > "${SCRATCH}/trailers" ||
     die "git interpret-trailers failed"
   # git accepts the key in any case.
   signoffs=$(sed -n 's/^[Ss][Ii][Gg][Nn][Ee][Dd]-[Oo][Ff][Ff]-[Bb][Yy]: *//p' "${SCRATCH}/trailers")
@@ -235,6 +302,7 @@ check_message() {
     grep -Fixq -- "${email}"; then
     finding "${where}" "no Signed-off-by: trailer carries the author's email"
   fi
+  check_trailers "${where}" "${file}"
 }
 
 # check_range <range>: every commit in the range, oldest first. rev-list

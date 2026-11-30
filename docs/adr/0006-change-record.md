@@ -30,7 +30,7 @@ Probed on 2026-11-17: a merge queue takes an unapproved pull request only from a
 3. **Messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),** with a fixed set of types, so release notes can sort commits by kind.
    The scope is for readers: a plugin may share a name with an area, so tools that need a commit's plugins read the paths it changes.
 4. **Every commit is signed off by its author** ([ADR 3](0003-licence-and-contributions.md)), since the DCO is the author's statement.
-   A gate checks each commit's header and sign-off, and that no fixup or merge commit reaches `main`; the rest of the message rules are for reviewers.
+   A gate checks each commit's header and sign-off, that git reads its issue and co-author lines as trailers, and that no fixup or merge commit reaches `main`; the rest of the message rules are for reviewers.
 5. **GitHub decides whether an approval holds, and the approval diff comment shows what changed.**
    The review ruleset dismisses stale approvals, so folding fixups in or rebasing without a conflict keeps an approval, and any other change to the diff needs a new one.
    A reworded message, or the same diff split another way, keeps the approval, as GitHub decides.
