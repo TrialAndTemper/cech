@@ -1,5 +1,7 @@
 # Commit trailer gate
 
+Implemented 2026-11-30; not maintained: the code and its tests are current.
+
 `scripts/check-commits`, run as `mise run commits`, also checks that the `Refs:` and `Co-authored-by:` lines CONTRIBUTING.md asks for are trailers git reads ([#109](https://github.com/TrialAndTemper/cech/issues/109)).
 
 ## Acceptance criteria
