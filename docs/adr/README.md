@@ -25,7 +25,7 @@ Words the ADRs use, in short:
 1. [Record architecture decisions](0001-record-architecture-decisions.md)
    - How an ADR is written, numbered, accepted and changed.
 2. [Where each kind of text lives](0002-where-each-kind-of-text-lives.md)
-   - Where contributor rules, the pages on what CECH does now, and a change's working material live.
+   - Where contributor rules, the pages on what CECH does now, the guides and a change's working material live.
 3. [Licence and contributions](0003-licence-and-contributions.md)
    - The MIT licence, DCO sign-off, consent before shipping, and the rules for third-party text.
 4. [Vendor neutrality](0004-vendor-neutrality.md)
