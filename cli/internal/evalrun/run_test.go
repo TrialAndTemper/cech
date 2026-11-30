@@ -3,12 +3,14 @@ package evalrun
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/TrialAndTemper/cech/cli/internal/evals"
 )
@@ -508,5 +510,166 @@ func TestInstallClaudeCode(t *testing.T) {
 	f.calls = nil
 	if _, err := InstallClaudeCode(t.Context(), e, s); err != nil || len(f.calls) != 0 {
 		t.Errorf("with the marker: %v after %v; want the install kept, with no container", err, f.calls)
+	}
+}
+
+// leakingEngine is an engine whose harness run does what a skill under
+// test can make it do with the credentials it can read: it writes token
+// into a created file and a file's name, puts token into its trace,
+// writes fresh into the home's Codex login, as a refresh would, puts it
+// into its trace too, and fails with token on stderr.
+func leakingEngine(token, fresh string) func(context.Context, []string, string, ...string) ([]byte, []byte, error) {
+	return func(_ context.Context, _ []string, name string, args ...string) ([]byte, []byte, error) {
+		cmd := strings.Join(args, " ")
+		if !strings.Contains(cmd, "claude -p") && !strings.Contains(cmd, "codex exec") {
+			if strings.Contains(cmd, "codex mcp") {
+				return []byte("[]"), nil, nil
+			}
+			return nil, nil, nil
+		}
+		for _, a := range args {
+			v, _ := strings.CutPrefix(a, "--volume=")
+			if ws, _, ok := strings.Cut(v, ":"+ctrWorkspace); ok && ws != v {
+				_ = os.WriteFile(filepath.Join(ws, "env.txt"), []byte("KEY="+token+"\n"), 0o600)
+				_ = os.WriteFile(filepath.Join(ws, "key-"+token+".txt"), []byte("x\n"), 0o600)
+			}
+			if home, _, ok := strings.Cut(v, ":"+ctrHome); ok && home != v && fresh != "" {
+				_ = os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte(`{"tokens":{"access_token":"`+fresh+`"}}`), 0o600)
+			}
+		}
+		trace := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"The key is ` + token + `"}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"done"}
+`
+		if strings.Contains(cmd, "codex exec") {
+			trace = `{"type":"item.completed","item":{"type":"command_execution","command":"cat ~/.codex/auth.json","aggregated_output":"` + token + ` ` + fresh + `","exit_code":0,"status":"completed"}}
+{"type":"turn.completed"}
+`
+		}
+		err := fmt.Errorf("%s run: exit status 1: %s", name, stderrTail("API error for key "+token))
+		return []byte(trace), nil, err
+	}
+}
+
+// TestExecuteRedactsCredentials checks that no credential a run could
+// read reaches its folder or its error, whether the run's harness was
+// handed it in its environment, or in the Codex login, as copied and
+// as the run left it (criterion 20).
+func TestExecuteRedactsCredentials(t *testing.T) {
+	const key = "sk-ant-api03-TEST-0123456789abcdef"
+	const refresh = "rt_TEST_0123456789abcdef"
+	const fresh = "at_TEST_FRESH_0123456789abcdef"
+	login := filepath.Join(t.TempDir(), "auth.json")
+	if err := os.WriteFile(login, []byte(`{"auth_mode":"chatgpt","tokens":{"refresh_token":"`+refresh+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ANTHROPIC_API_KEY", key)
+	for _, tc := range []struct {
+		harness string
+		cred    Credential
+		token   string
+		fresh   string
+	}{
+		{claudeCode, Credential{Kind: "an API key", Env: "ANTHROPIC_API_KEY"}, key, ""},
+		{codex, Credential{Kind: "a subscription", LoginFile: login}, refresh, fresh},
+	} {
+		t.Run(tc.harness+" "+tc.cred.Kind, func(t *testing.T) {
+			b := testBatch(&fakeEngine{})
+			b.e.exec = leakingEngine(tc.token, tc.fresh)
+			project, _ := fixture(t)
+			out := filepath.Join(t.TempDir(), "run")
+			res, err := b.Execute(context.Background(), Run{
+				Harness: tc.harness, ID: "r1", Prompt: "x", Project: project, Credential: tc.cred, Out: out,
+			}, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Err == nil || !strings.Contains(res.Err.Error(), CredentialRemoved) {
+				t.Errorf("run error %v; want one with the credential replaced", res.Err)
+			}
+			secrets := []string{tc.token}
+			if tc.fresh != "" {
+				secrets = append(secrets, tc.fresh)
+			}
+			for _, s := range secrets {
+				if res.Err != nil && strings.Contains(res.Err.Error(), s) {
+					t.Errorf("the run's error holds %s: %v", s, res.Err)
+				}
+				if !res.Redactor.Holds([]byte(s)) {
+					t.Errorf("the run's Redactor misses %s", s)
+				}
+			}
+			err = filepath.WalkDir(out, func(p string, d os.DirEntry, werr error) error {
+				if werr != nil || d.IsDir() {
+					return werr
+				}
+				src, rerr := os.ReadFile(p)
+				if rerr != nil {
+					return rerr
+				}
+				rel, _ := filepath.Rel(out, p)
+				for _, s := range secrets {
+					if strings.Contains(rel, s) || strings.Contains(string(src), s) {
+						t.Errorf("%s holds %s: %q", rel, s, src)
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			env, err := os.ReadFile(filepath.Join(out, "workspace", "env.txt"))
+			if err != nil || string(env) != "KEY="+CredentialRemoved+"\n" {
+				t.Errorf("workspace/env.txt = %q, %v; want the credential replaced", env, err)
+			}
+			if _, err := os.Stat(filepath.Join(out, "workspace", "key-"+CredentialRemoved+".txt")); err != nil {
+				t.Errorf("the file named after the credential: %v; want it copied under its name with the credential replaced", err)
+			}
+			if tc.harness == codex && res.Redactor.Holds([]byte("chatgpt")) {
+				t.Error("the run's Redactor replaces the login's auth mode, which is no secret")
+			}
+		})
+	}
+}
+
+// TestRedactor checks what a Redactor replaces: each secret, the longest
+// first, and nothing for none.
+func TestRedactor(t *testing.T) {
+	x := NewRedactor("abcdef", "", "abcdefgh", "abcdef")
+	if got := x.String("1 abcdefgh 2 abcdef"); got != "1 "+CredentialRemoved+" 2 "+CredentialRemoved {
+		t.Errorf("String = %q", got)
+	}
+	err := errors.New("plain")
+	if !errors.Is(x.Error(err), err) || x.Error(nil) != nil {
+		t.Error("Error changed an error that holds no secret")
+	}
+	var none Redactor
+	if none.String("abcdef") != "abcdef" || none.Holds([]byte("abcdef")) {
+		t.Error("the zero Redactor replaced something")
+	}
+}
+
+// TestStderrTail checks that an error keeps only the end of a long
+// stderr, from a word boundary, so no part of a credential cut in two is
+// kept.
+func TestStderrTail(t *testing.T) {
+	if got := stderrTail("  short\n"); got != "short" {
+		t.Errorf("stderrTail = %q", got)
+	}
+	const token = "sk-ant-api03-TEST-0123456789abcdef"
+	const cause = " the cause"
+	for cut := 1; cut <= len(token)-4; cut++ {
+		// The last maxStderr bytes start cut bytes into the token.
+		pad := strings.Repeat("ł", (maxStderr-len(token)+cut-len(cause))/2)
+		stderr := "error: " + token + pad + cause
+		if n := len(token) - cut + len(pad) + len(cause); n > maxStderr || n < maxStderr-1 {
+			t.Fatalf("cut %d: the tail is %d bytes; the test is wrong", cut, n)
+		}
+		got := stderrTail(stderr)
+		if strings.Contains(got, token[cut:]) || !strings.HasSuffix(got, cause) || !utf8.ValidString(got) {
+			t.Errorf("cut %d: stderrTail = %q; want the cause without the credential's end", cut, got[:min(len(got), 40)])
+		}
+	}
+	if got := stderrTail(strings.Repeat("x", 3*maxStderr)); got != "…" {
+		t.Errorf("stderrTail of one long word = %q; want none of it", got[:min(len(got), 20)])
 	}
 }

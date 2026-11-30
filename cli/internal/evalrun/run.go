@@ -66,6 +66,10 @@ type Result struct {
 	Err      error
 	Duration time.Duration
 	Loaded   Loaded
+	// Redactor holds the credentials the run could read, none of which
+	// may appear in what is written of the run; Err and Loaded are
+	// already redacted.
+	Redactor Redactor
 }
 
 // Loaded is what a run's harness loaded (criterion 12).
@@ -112,8 +116,7 @@ func (b *Batch) Execute(ctx context.Context, r Run, scratch string) (Result, err
 		for i, cmd := range installCommands(r.Harness, r.Catalogue, r.Install) {
 			if _, ierr := b.container(ctx, r, mounts, fmt.Sprintf("install-%d", i+1), cmd...); ierr != nil {
 				res.Err = fmt.Errorf("installing the plugins: %w", ierr)
-				ferr := b.finish(r, ws, before, nil, &res)
-				return res, ferr
+				return res, b.finishRedacted(r, ws, home, before, nil, &res)
 			}
 		}
 	}
@@ -122,8 +125,7 @@ func (b *Batch) Execute(ctx context.Context, r Run, scratch string) (Result, err
 		res.Loaded, lerr = b.codexLoaded(ctx, r, mounts)
 		if lerr != nil {
 			res.Err = lerr
-			ferr := b.finish(r, ws, before, nil, &res)
-			return res, ferr
+			return res, b.finishRedacted(r, ws, home, before, nil, &res)
 		}
 	}
 	start := time.Now()
@@ -140,8 +142,7 @@ func (b *Batch) Execute(ctx context.Context, r Run, scratch string) (Result, err
 	if r.Harness == claudeCode {
 		res.Loaded = claudeLoaded(raw)
 	}
-	ferr := b.finish(r, ws, before, raw, &res)
-	return res, ferr
+	return res, b.finishRedacted(r, ws, home, before, raw, &res)
 }
 
 // container runs args in a fresh container of the run, on the batch's
@@ -358,10 +359,24 @@ func codexSkills(promptInput string) []string {
 	return names
 }
 
+// finishRedacted is finish, with the credentials the run could read
+// replaced in its error too, which may name a file the run created.
+func (b *Batch) finishRedacted(r Run, ws, home string, before map[string][32]byte, raw []byte, res *Result) error {
+	res.Redactor = r.Credential.redactor(home)
+	return res.Redactor.Error(b.finish(r, ws, before, raw, res))
+}
+
 // finish writes the run's folder: the trimmed trace, the created files
 // and created.txt, loaded.json, and run.json with the run's error, which
-// a trace without its last line sets.
+// a trace without its last line sets. In each, and in res, the
+// credentials of res.Redactor are replaced.
 func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte, res *Result) error {
+	red := res.Redactor
+	for _, names := range []*[]string{&res.Loaded.Plugins, &res.Loaded.Skills, &res.Loaded.MCPServers} {
+		for i, n := range *names {
+			(*names)[i] = red.String(n)
+		}
+	}
 	if err := os.MkdirAll(r.Out, 0o750); err != nil {
 		return err
 	}
@@ -375,7 +390,7 @@ func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte,
 		if terr != nil && res.Err == nil {
 			res.Err = terr
 		}
-		if werr := out.WriteFile("trace.jsonl", trimmed, 0o600); werr != nil {
+		if werr := out.WriteFile("trace.jsonl", red.Bytes(trimmed), 0o600); werr != nil {
 			return werr
 		}
 	}
@@ -384,10 +399,10 @@ func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte,
 		return err
 	}
 	created := createdFiles(before, after)
-	if cerr := copyFiles(ws, filepath.Join(r.Out, "workspace"), created); cerr != nil {
+	if cerr := copyFiles(ws, filepath.Join(r.Out, "workspace"), created, red); cerr != nil {
 		return cerr
 	}
-	list := strings.Join(created, "\n")
+	list := red.String(strings.Join(created, "\n"))
 	if list != "" {
 		list += "\n"
 	}
@@ -403,6 +418,7 @@ func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte,
 		Model   string  `json:"model"`
 		Kind    string  `json:"credential"`
 	}{Seconds: res.Duration.Seconds(), Harness: r.Harness, Image: b.s.Image, Model: b.s.Models[r.Harness], Kind: r.Credential.Kind}
+	res.Err = red.Error(res.Err)
 	if res.Err != nil {
 		meta.Error, _ = evals.Scrub(res.Err.Error()).(string)
 	}
@@ -424,8 +440,8 @@ func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte,
 
 // copyFiles copies the files at the slash-separated paths from the
 // folder src into the folder dst, through roots, so no path leaves
-// either.
-func copyFiles(src, dst string, paths []string) error {
+// either, with red's credentials replaced in their paths and contents.
+func copyFiles(src, dst string, paths []string, red Redactor) error {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -447,12 +463,13 @@ func copyFiles(src, dst string, paths []string) error {
 		if err != nil {
 			return err
 		}
-		if dir := path.Dir(p); dir != "." {
+		q := red.String(p)
+		if dir := path.Dir(q); dir != "." {
 			if err := to.MkdirAll(dir, 0o750); err != nil {
 				return err
 			}
 		}
-		if err := to.WriteFile(p, data, 0o600); err != nil {
+		if err := to.WriteFile(q, red.Bytes(data), 0o600); err != nil {
 			return err
 		}
 	}
@@ -539,7 +556,7 @@ func copyTree(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	return copyFiles(src, dst, slices.Sorted(maps.Keys(paths)))
+	return copyFiles(src, dst, slices.Sorted(maps.Keys(paths)), Redactor{})
 }
 
 // files lists the regular files of root outside .git/, by path with
