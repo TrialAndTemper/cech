@@ -5,7 +5,9 @@
 # CONTRIBUTING.md asks of gate tests, each case guards a way the gate could pass
 # when it should fail, where review would likely miss it, and says
 # which. The other ways were checked by hand when their cases were
-# dropped.
+# dropped. One case guards the reverse, a valid message the gate would
+# reject: it shows that the --no-divider option the gate passes to git
+# still works.
 #
 # Requires: bats (version in mise.toml), git >= 2.28 (init -b), and what
 # check-commits requires.
@@ -115,4 +117,41 @@ commit() {
   CECH_RANGE=HEAD~2..HEAD run_commits
   assert_status 1
   assert_output_has "header type"
+}
+
+# Guards a Refs trailer written without its colon: git reads no trailer,
+# and the line passes for one by eye.
+@test "Refs without a colon" {
+  check_lines "fix: mend the thing" "" "Body." "" "Refs #10" "${SIGNOFF}"
+  assert_status 1
+  assert_output_has "a Refs #N line lacks the colon"
+}
+
+# Guards a lost finding for lines that git leaves out of the trailer
+# block, here above a blank line: the case where git's parse, not the
+# gate, ends the block, which shows that the parse still works. The
+# upper-case key guards a case-sensitive match, which would skip it.
+@test "a blank line inside the trailer block" {
+  check_lines "fix: mend the thing" "" "Body." "" "Refs: #10" \
+    "CO-AUTHORED-BY: Other <other@example.com>" "" "${SIGNOFF}"
+  assert_status 1
+  assert_output_has "a Refs: line is outside the trailer block"
+  assert_output_has "a Co-authored-by: line is outside the trailer block"
+}
+
+# Guards a gate that asks only whether a line was parsed: the trailer
+# below matches the body line too, unless each parsed trailer is used
+# once.
+@test "the same Refs: line in the body and in the trailer block" {
+  check_lines "fix: mend the thing" "" "Refs: #10" "More body." "" "Refs: #10" "${SIGNOFF}"
+  assert_status 1
+  assert_output_has "a Refs: line is outside the trailer block"
+}
+
+# Guards the other way round, a valid message the gate would reject:
+# interpret-trailers takes a --- line for the start of a patch and then
+# reads no trailers, but git reads a commit message without one.
+@test "a --- line in the body leaves the trailers to git" {
+  check_lines "fix: mend the thing" "" "Body." "---" "More body." "" "Refs: #10" "${SIGNOFF}"
+  assert_status 0
 }

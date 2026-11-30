@@ -173,7 +173,7 @@ Commits are the record of the project ([ADR 6](docs/adr/0006-change-record.md)):
 - When a commit works on an issue, name the issue in a `Refs: #N` trailer, one for each issue; a closing keyword such as `Closes` goes only in the pull request description.
 - Link only to public pages that last, such as a CECH issue, a spec or an upstream commit.
 
-The `commits` gate checks each commit's header and that its `Signed-off-by:` carries the commit author's email, and fails while a fixup, squash, amend or merge commit remains; reviewers check the rest of these rules.
+The `commits` gate checks each commit's header, that its `Signed-off-by:` carries the commit author's email, and that its `Refs: #N` lines (colon included) and `Co-authored-by:` lines are trailers git reads; it fails while a fixup, squash, amend or merge commit remains, and reviewers check the rest of these rules.
 
 ### Sign-off
 
