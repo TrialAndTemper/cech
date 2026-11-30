@@ -60,7 +60,7 @@ It installs each plugin with those it depends on, and copies the fixture project
 It reads no variable that marks CI, such as `CI` or `GITHUB_ACTIONS`, so it behaves the same on a maintainer's machine and in CI.
 
 It needs Podman or Docker, and prefers Podman; with neither, it exits 3.
-Each run reaches only its harness's hosts, through a proxy on an internal network; this was checked on Podman, where a run could resolve no other name, but not on Docker.
+Each run reaches only its harness's hosts, through a proxy on an internal network; this was checked on Podman on Linux with SELinux enforcing, where a run could resolve no other name and its gateway refused a connection on port 22, but not on Docker, macOS or Windows.
 It runs each harness in the image `CECH_EVAL_IMAGE` names, or else in the image whose digest the CLI holds ([Evals](evals.md#run-results-and-reports)); with neither, it exits 3.
 The CLI holds no digest until the eval image workflow has published one, so until then build the image and name it, as on Podman: `podman build --tag cech-eval:local images/eval/`, then `CECH_EVAL_IMAGE=localhost/cech-eval:local cech eval`.
 It pulls the image if the engine does not hold it, and exits 3 if it cannot, then runs everything by the image's ID, so an image rebuilt under the same name is a new image to it.
