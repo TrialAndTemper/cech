@@ -36,9 +36,14 @@ type Sink interface {
 	Run(id string) (otlpsink.Telemetry, error)
 }
 
-// Key is what a finished run must match to be reused (criterion 31).
+// Key is what a finished run must match to be reused, as each arm's
+// runs hold it (criterion 31).
 type Key struct {
 	Image, Model, Cech, Credential, Version string
+	// Latest is the commit of the latest final release, or "" when there
+	// is none. Only a latest-release run is made against it, so only that
+	// run's key holds it.
+	Latest string
 }
 
 // Harness makes the runs of one harness for one cech eval.
@@ -157,7 +162,7 @@ func (h *Harness) Run(ctx context.Context, arm releasecheck.Arm, n, attempt int)
 	if attempt == 1 {
 		// An earlier cech eval may have made this run, seen it error and
 		// made its rerun, which takes its place for good (criteria 9 and 31).
-		if msg, errored := h.erroredBefore(rel); errored {
+		if msg, errored := h.erroredBefore(arm, rel); errored {
 			if o, ok := h.reuse(arm, h.runDir(arm, n, true)); ok {
 				return o
 			}
@@ -167,7 +172,7 @@ func (h *Harness) Run(ctx context.Context, arm releasecheck.Arm, n, attempt int)
 	if attempt > 1 {
 		// A rerun that errored with this key keeps its place for good
 		// (criterion 9).
-		if msg, errored := h.erroredBefore(rel); errored {
+		if msg, errored := h.erroredBefore(arm, rel); errored {
 			return releasecheck.Outcome{Err: true, Cause: errors.New(msg)}
 		}
 	}
@@ -219,7 +224,7 @@ func (h *Harness) Run(ctx context.Context, arm releasecheck.Arm, n, attempt int)
 	}
 	// The key goes with a run that errored too, so only a later check
 	// with the same key keeps its error (criterion 31).
-	if werr := writeKey(abs, h.Key); werr != nil {
+	if werr := writeKey(abs, h.key(arm)); werr != nil {
 		return releasecheck.Outcome{Abort: werr}
 	}
 	if rs.Err != nil {
@@ -271,21 +276,30 @@ func (h *Harness) build(arm releasecheck.Arm, n, attempt int, out string) (evalr
 	return r, nil
 }
 
-// sameKey reports whether an earlier cech eval finished the run at rel
-// with this check's key.
-func (h *Harness) sameKey(rel string) bool {
+// key is the Key of arm's runs.
+func (h *Harness) key(arm releasecheck.Arm) Key {
+	k := h.Key
+	if arm.Name != releasecheck.ArmLatestRelease {
+		k.Latest = ""
+	}
+	return k
+}
+
+// sameKey reports whether an earlier cech eval finished the run of arm at
+// rel with this check's key.
+func (h *Harness) sameKey(arm releasecheck.Arm, rel string) bool {
 	src, err := os.ReadFile(filepath.Join(h.abs(rel), keyFile)) // #nosec G304 -- a run folder of this commit's results
 	var got Key
-	return err == nil && json.Unmarshal(src, &got) == nil && got == h.Key
+	return err == nil && json.Unmarshal(src, &got) == nil && got == h.key(arm)
 }
 
 // reuse grades the run at rel when an earlier cech eval finished it with
 // the same key and without an error (criterion 31).
 func (h *Harness) reuse(arm releasecheck.Arm, rel string) (releasecheck.Outcome, bool) {
-	if !h.sameKey(rel) {
+	if !h.sameKey(arm, rel) {
 		return releasecheck.Outcome{}, false
 	}
-	if _, errored := h.erroredBefore(rel); errored {
+	if _, errored := h.erroredBefore(arm, rel); errored {
 		return releasecheck.Outcome{}, false
 	}
 	loaded, ok := readLoaded(h.abs(rel))
@@ -295,10 +309,10 @@ func (h *Harness) reuse(arm releasecheck.Arm, rel string) (releasecheck.Outcome,
 	return h.grade(arm, rel, loaded), true
 }
 
-// erroredBefore reports whether the run at rel finished as a run that
-// errors, with this check's key, and why.
-func (h *Harness) erroredBefore(rel string) (string, bool) {
-	if !h.sameKey(rel) {
+// erroredBefore reports whether the run of arm at rel finished as a run
+// that errors, with this check's key, and why.
+func (h *Harness) erroredBefore(arm releasecheck.Arm, rel string) (string, bool) {
+	if !h.sameKey(arm, rel) {
 		return "", false
 	}
 	src, err := os.ReadFile(filepath.Join(h.abs(rel), runName)) // #nosec G304 -- a run folder of this commit's results
@@ -497,7 +511,7 @@ func readTelemetry(dir string) (telemetryFile, bool) {
 func (h *Harness) kept(arm releasecheck.Arm, n int) string {
 	for _, rerun := range []bool{false, true} {
 		rel := h.runDir(arm, n, rerun)
-		if _, errored := h.erroredBefore(rel); h.sameKey(rel) && !errored {
+		if _, errored := h.erroredBefore(arm, rel); h.sameKey(arm, rel) && !errored {
 			return h.abs(rel)
 		}
 	}
