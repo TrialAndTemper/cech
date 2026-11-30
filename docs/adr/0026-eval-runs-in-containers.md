@@ -24,6 +24,9 @@ Read on 2026-11-26, with those versions installed:
 
 CECH cannot pay for API keys.
 
+Checked on 2026-11-27 on Fedora 44, with Podman and SELinux enforcing: a container on an internal network resolved no outside name, and its gateway refused a connection on port 22.
+Docker, macOS and Windows were not checked.
+
 ## Decision
 
 1. **One container per run.**
@@ -39,17 +42,22 @@ CECH cannot pay for API keys.
 4. **The same command everywhere.**
    The same `cech eval` command and image can run on a maintainer's machine or in CI.
    Until CECH has API keys, model runs happen on a maintainer's machine, on that maintainer's logins.
+5. **A maintainer reads what they run.**
+   A run shares a kernel with its engine's other containers and, on Linux, with the host, so a flaw in the kernel or the container engine could let a skill out.
+   A maintainer runs `cech eval` only on changes they have read, a contributor's pull request included.
 
 ## Consequences
 
 - A machine that runs evals needs Docker or Podman, and CECH builds and pins the image.
 - Isolation does not depend on a harness's own sandbox.
+- The container's limits, not a kernel of its own, hold a skill in; reading each change first guards against what those limits miss.
 - Runs on a subscription count against that maintainer's plan limits.
 - Moving runs to CI needs API keys, at least for Codex.
 
 ## Options considered
 
 - **Runs on the host, in separate folders:** Codex reads outside its workspace, as the runs above showed.
+- **A virtual machine or microVM per run:** a kernel of its own would hold back a skill that exploits a kernel flaw, but CECH would have to support a different VM tool on each platform, where Docker and Podman give one interface (item 4).
 - **Sandcat** (VirtusLab, at commit `405ed10`, read on 2026-11-26): built for one interactive dev-container session, with no release to pin, Docker only, tool versions left unpinned and cache volumes shared across runs.
 - **Anthropic's sandbox-runtime** (0.0.83, read on 2026-11-26): limits a process's files and network without a container, but runs the host's harness versions, and supports Windows only in alpha.
 - **API keys in CI now:** no money for them.
