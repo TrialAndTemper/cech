@@ -3,7 +3,7 @@
 ## Where am I?
 
 The root of CECH, a marketplace of agent skills for Claude Code and Codex that organisations extend rather than fork ([README](README.md)).
-It has no skills yet: the tree holds the decision records, the pages on what CECH does now, a first `cech` CLI that prints its version, generates a marketplace's files, checks a marketplace's eval cases and sets up a project with a marketplace release, the gates that check every change, and their tests.
+It has no skills yet: the tree holds the decision records, the pages on what CECH does now, a first guide, a first `cech` CLI that prints its version, generates a marketplace's files, checks a marketplace's eval cases and sets up a project with a marketplace release, the gates that check every change, and their tests.
 This is the only `AGENTS.md` layer, so it answers for every path.
 An `AGENTS.md` in an eval fixture project (`project/` or `project.staged/`), whether under `evals/` or in a fixture marketplace under `cli/internal/app/testdata/`, is test data for eval runs, not a layer.
 
@@ -16,7 +16,7 @@ People and agents follow the same rules: [CONTRIBUTING.md](CONTRIBUTING.md) says
 
 A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths and never weakens one from this file.
 
-- The ADRs in `docs/adr/` record decisions and their reasons, not the detail that carries them out ([ADR 1](docs/adr/0001-record-architecture-decisions.md) item 2): what CECH does now is in `docs/reference/` and the code, how contributors work is in `CONTRIBUTING.md`, and a change's own rules and tests are in `changes/` ([ADR 2](docs/adr/0002-where-each-kind-of-text-lives.md)).
+- The ADRs in `docs/adr/` record decisions and their reasons, not the detail that carries them out ([ADR 1](docs/adr/0001-record-architecture-decisions.md) item 2): what CECH does now is in `docs/reference/` and the code, the guides are in `docs/guides/`, how contributors work is in `CONTRIBUTING.md`, and a change's own rules and tests are in `changes/` ([ADR 2](docs/adr/0002-where-each-kind-of-text-lives.md)).
   Read the ADRs a change touches before designing it; a new or reversed decision needs a new ADR or a change to an accepted one, in the form ADR 1 item 5 sets.
   Read `changes/done/` only for the history of a change.
 - Keep files, commit messages, and branch and tag names vendor-neutral ([ADR 4](docs/adr/0004-vendor-neutrality.md)): nothing specific to a private organisation, and invented examples such as `example.com` and `acme`.
@@ -32,7 +32,7 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 | Change | Destination | Rule or reference |
 | --- | --- | --- |
 | A new decision that is costly to reverse, also added to `docs/adr/README.md` | `docs/adr/` | [ADR 1](docs/adr/0001-record-architecture-decisions.md) |
-| The detail of a file, command or check that users or scripts rely on, in the same commit as the behaviour | `docs/reference/` | [ADR 2](docs/adr/0002-where-each-kind-of-text-lives.md) item 2 |
+| The detail of a file, command or check that users or scripts rely on, or a guide to one job, in the same commit as the behaviour | `docs/reference/`, or `docs/guides/` for a guide | [ADR 2](docs/adr/0002-where-each-kind-of-text-lives.md) items 2 and 6 |
 | A change's spec, test plan, brief, research or spike results, before or with its code, in a folder `YYYY-MM-DD-short-title/`; moved to `done/` once a test or a recorded check by hand covers each criterion | `changes/` | [changes/README.md](changes/README.md) |
 | A gate's behaviour, with its task in `mise.toml` and tests in `test/` | `scripts/` | [ADR 5](docs/adr/0005-gates-and-tool-pins.md) |
 | A harness probe that runs unattended, named after its entry in the harness data file, which has `unattended = true` | `scripts/probes/` | [ADR 9](docs/adr/0009-native-harness-features-first.md) item 4, [harness data file](docs/reference/harness-data.md) |
@@ -54,7 +54,7 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 
 | Path | Responsibility |
 | --- | --- |
-| `docs/` | Documents for people: decision records in `adr/`, the pages on what CECH does now in `reference/`, and the catalogue page `catalogue.md` that `cech build` generates; an accepted ADR is edited in place until the first plugin merges, and from then on changes only by an amendment note or a superseding ADR, apart from fixes to typos, links and wording that keep the meaning |
+| `docs/` | Documents for people: decision records in `adr/`, the pages on what CECH does now in `reference/`, guides to one job each in `guides/`, and the catalogue page `catalogue.md` that `cech build` generates; an accepted ADR is edited in place until the first plugin merges, and from then on changes only by an amendment note or a superseding ADR, apart from fixes to typos, links and wording that keep the meaning |
 | `changes/` | Working material for people and agents, one folder per change, finished ones in `done/`; not a changelog |
 | `scripts/` | Gate, CI and harness probe scripts in POSIX sh that run under dash, macOS sh and Git Bash, the harness probes on Linux and macOS only; `scripts/lib/` holds the helpers they source, `scripts/hooks/` the optional git hooks, `scripts/probes/` the harness probes that `run-probes` runs |
 | `data/` | Hand-written data on the marketplace: `marketplace.toml`, its namespace, description, owner, code owners team and roles ([ADR 17](docs/adr/0017-repository-data-and-state.md) item 7) |

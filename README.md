@@ -15,6 +15,7 @@ It has no skills yet, so there is nothing to install.
 ## Learn more
 
 - [Architecture decision records](docs/adr/README.md): the decisions CECH rests on, and why.
+- [Guides](docs/guides/README.md): step by step, for one job each, such as writing a plugin's evals.
 - [Reference](docs/reference/README.md): what CECH's files, commands and checks do now.
 - [Contributing](CONTRIBUTING.md): set-up, gates, commit rules and issue labels.
 - [Discussions](https://github.com/TrialAndTemper/cech/discussions): questions and ideas.
