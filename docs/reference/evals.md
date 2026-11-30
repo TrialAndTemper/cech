@@ -121,6 +121,10 @@ A run's folder holds a recording, as [Recordings](#recordings) defines it, and:
 - `key.json`, the image ID, model, `cech` version, kind of credential and harness version the run was made with, written once it finished; a later `cech eval` on the same commit with the same key reuses the run, or its rerun, instead of making it again.
 
 An interrupt removes the folder of each run it stopped.
+In every file and path of a run's folder, in why it errored and in why the check stopped early, `cech eval` replaces the run's credential with `[credential removed]`, and on Codex each string of 16 bytes or more in the ChatGPT login, as copied and as the run left it.
+Of the container engine's error output, it keeps about the last 2,048 bytes, from the first space or line break in them, so no part of a word cut in two is kept.
+A run whose folder still holds a credential afterwards keeps only `key.json` and a `run.json` that says so, and counts as a run that errors.
+A run that changes a credential before writing it, such as by encoding it, gets past this ([ADR 26](../adr/0026-eval-runs-in-containers.md) item 5).
 
 The report file `evals/reports/<commit>.md` comes from a template the CLI holds, so it has the same form at every release.
 It names the CLI's version, the commit, and the image with its ID, and for each harness its version, model, kind of credential, runs made or reused, the tokens of its finished runs and, on Claude Code, their cost, and why the check stopped early if it did.
