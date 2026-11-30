@@ -552,12 +552,13 @@ func leakingEngine(token, fresh string) func(context.Context, []string, string, 
 
 // TestExecuteRedactsCredentials checks that no credential a run could
 // read reaches its folder or its error, whether the run's harness was
-// handed it in its environment, or in the Codex login, as copied and
-// as the run left it (criterion 20).
+// handed it in its environment, from cech eval's own or the keyring, or
+// in the Codex login, as copied and as the run left it (criterion 20).
 func TestExecuteRedactsCredentials(t *testing.T) {
 	const key = "sk-ant-api03-TEST-0123456789abcdef"
 	const refresh = "rt_TEST_0123456789abcdef"
 	const fresh = "at_TEST_FRESH_0123456789abcdef"
+	const oauth = "sk-ant-oat01-TEST-0123456789abcdef"
 	login := filepath.Join(t.TempDir(), "auth.json")
 	if err := os.WriteFile(login, []byte(`{"auth_mode":"chatgpt","tokens":{"refresh_token":"`+refresh+`"}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -570,6 +571,7 @@ func TestExecuteRedactsCredentials(t *testing.T) {
 		fresh   string
 	}{
 		{claudeCode, Credential{Kind: "an API key", Env: "ANTHROPIC_API_KEY"}, key, ""},
+		{claudeCode, Credential{Kind: "a subscription", Env: "CLAUDE_CODE_OAUTH_TOKEN", Value: oauth}, oauth, ""},
 		{codex, Credential{Kind: "a subscription", LoginFile: login}, refresh, fresh},
 	} {
 		t.Run(tc.harness+" "+tc.cred.Kind, func(t *testing.T) {

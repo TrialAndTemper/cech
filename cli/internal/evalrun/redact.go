@@ -82,12 +82,15 @@ func (x Redactor) Holds(b []byte) bool {
 }
 
 // redactor is the Redactor of what a run whose home is home could read
-// of its credential c: its value, from cech eval's environment, and
-// each string of the Codex login, as cech eval copied it and as the run
-// left it, since Codex may refresh it.
+// of its credential c: its value, from the keyring or cech eval's
+// environment, and each string of the Codex login, as cech eval copied
+// it and as the run left it, since Codex may refresh it.
 func (c Credential) redactor(home string) Redactor {
 	var secrets []string
-	if c.Env != "" {
+	switch {
+	case c.Value != "":
+		secrets = append(secrets, c.Value)
+	case c.Env != "":
 		secrets = append(secrets, os.Getenv(c.Env))
 	}
 	secrets = append(secrets, loginStrings(c.LoginFile)...)
