@@ -198,6 +198,28 @@ func TestRunGradesAndKeeps(t *testing.T) {
 	}
 }
 
+// TestRunKeysTheLatestRelease checks that a newer latest final release
+// makes the latest-release run again, and leaves the other arms' runs
+// reused (criterion 31).
+func TestRunKeysTheLatestRelease(t *testing.T) {
+	h, f := newHarness(t)
+	with := arm("cech-example-trailer", releasecheck.ArmWith)
+	latest := arm("cech-example-trailer", releasecheck.ArmLatestRelease)
+	h.Key.Latest = "0a1b2c"
+	h.Run(t.Context(), with, 1, 1)
+	h.Run(t.Context(), latest, 1, 1)
+	h.Key.Latest = "3d4e5f"
+	h.Run(t.Context(), with, 1, 1)
+	h.Run(t.Context(), latest, 1, 1)
+	var names []string
+	for _, r := range f.runs {
+		names = append(names, filepath.Base(filepath.Dir(r.Out)))
+	}
+	if want := []string{"with", "latest-release", "latest-release"}; !slices.Equal(names, want) {
+		t.Errorf("runs of %v; want %v", names, want)
+	}
+}
+
 // TestRunGradesTheCommit checks that a run is graded by the case and
 // skill of the commit's export, which it was made from, not by the
 // checkout, edited while the check runs. The edits change a case and
@@ -294,7 +316,7 @@ func TestRunErrors(t *testing.T) {
 	if !o.Err || !strings.Contains(o.Cause.Error(), "telemetry") {
 		t.Errorf("outcome %+v; want a telemetry error", o)
 	}
-	if msg, errored := h.erroredBefore(h.runDir(a, 2, false)); !errored || !strings.Contains(msg, "telemetry") {
+	if msg, errored := h.erroredBefore(a, h.runDir(a, 2, false)); !errored || !strings.Contains(msg, "telemetry") {
 		t.Errorf("run.json error %q; want the telemetry error kept", msg)
 	}
 }
@@ -320,7 +342,7 @@ func TestRunRedactsCredentials(t *testing.T) {
 		}
 		h.Sink = fakeSink{err: errors.New("bad export from " + token)}
 		o := h.Run(t.Context(), a, 2, 1)
-		msg, errored := h.erroredBefore(h.runDir(a, 2, false))
+		msg, errored := h.erroredBefore(a, h.runDir(a, 2, false))
 		if !o.Err || strings.Contains(o.Cause.Error(), token) || !errored || strings.Contains(msg, token) {
 			t.Errorf("outcome %+v, run.json error %q; want a telemetry error with the credential replaced", o, msg)
 		}
@@ -411,7 +433,7 @@ func writeRun(t *testing.T, h *Harness, a releasecheck.Arm, n int, rerun bool, f
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeKey(dir, h.Key); err != nil {
+	if err := writeKey(dir, h.key(a)); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeTelemetry(dir, otlpsink.Telemetry{InputTokens: first, FirstInput: first, FirstInputSeen: true, CostUSD: 0.01, CostReported: true}, evalrun.Redactor{}); err != nil {
