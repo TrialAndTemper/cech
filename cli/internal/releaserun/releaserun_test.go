@@ -110,9 +110,15 @@ func newHarness(t *testing.T) (*Harness, *fakeRunner) {
 		t.Fatal(err)
 	}
 	plugins["cech-base"] = marketplace.Plugin{Category: "writing", Name: "cech-base"}
+	// The commit's staged marketplace, apart from the checkout, as the
+	// arms install from it and grading reads a SKILL.md from it.
+	mkt := t.TempDir()
+	if err := os.CopyFS(mkt, os.DirFS(fixture)); err != nil {
+		t.Fatal(err)
+	}
 	h := &Harness{
 		Name: evals.HarnessClaude, Root: root, FS: os.DirFS(root), Results: "evals/results/c0ffee",
-		Fixtures: root, Marketplace: "/staged/mkt", Latest: latest, Catalogue: "cech",
+		Fixtures: root, Marketplace: mkt, Latest: latest, Catalogue: "cech",
 		Plugins: plugins, Needs: func(string) []string { return []string{"cech-base"} },
 		Credential: evalrun.Credential{Kind: "a subscription", Env: "CLAUDE_CODE_OAUTH_TOKEN"},
 		Key:        Key{Image: "img", Model: "m", Cech: "0.1.0", Credential: "a subscription", Version: "2.1.330"},
@@ -147,11 +153,11 @@ func TestRunBuildsEachArm(t *testing.T) {
 		install []string
 		routed  bool
 	}{
-		{"/staged/mkt", []string{"cech-base", "cech-example"}, true},
+		{h.Marketplace, []string{"cech-base", "cech-example"}, true},
 		{"", nil, true},
 		{h.Latest, []string{"cech-example"}, true},
-		{"/staged/mkt", []string{"cech-base", "cech-example"}, true},
-		{"/staged/mkt", []string{"cech-base", "cech-example"}, false},
+		{h.Marketplace, []string{"cech-base", "cech-example"}, true},
+		{h.Marketplace, []string{"cech-base", "cech-example"}, false},
 	}
 	for i, r := range f.runs {
 		w := want[i]
@@ -189,6 +195,72 @@ func TestRunGradesAndKeeps(t *testing.T) {
 	h.Key.Version = "2.1.331"
 	if h.Run(t.Context(), a, 1, 1); len(f.runs) != 2 {
 		t.Errorf("%d runs; want a new run for a new harness version", len(f.runs))
+	}
+}
+
+// TestRunGradesTheCommit checks that a run is graded by the case and
+// skill of the commit's export, which it was made from, not by the
+// checkout, edited while the check runs. The edits change a case and
+// remove a SKILL.md (criterion 11).
+func TestRunGradesTheCommit(t *testing.T) {
+	h, f := newHarness(t)
+	export := t.TempDir()
+	if err := os.CopyFS(export, os.DirFS(fixture)); err != nil {
+		t.Fatal(err)
+	}
+	h.Fixtures, h.Marketplace = export, export
+	f.recording = func(r evalrun.Run) string {
+		if strings.Contains(r.Out, "cech-example-load-1") {
+			return filepath.Join(export, evalDir, "cech-example-load-1", "recordings", "claude-code", "loaded")
+		}
+		return filepath.Join(export, evalDir, "cech-example-trailer", "recordings", "claude-code", "trailer")
+	}
+	trailer := filepath.Join(h.Root, evalDir, "cech-example-trailer", "cech.toml")
+	src, err := os.ReadFile(trailer)
+	if err != nil || !strings.Contains(string(src), "Change-Kind: fix") {
+		t.Fatalf("%s: %v, or it lacks the fix trailer", trailer, err)
+	}
+	if err := os.WriteFile(trailer, []byte(strings.ReplaceAll(string(src), "Change-Kind: fix", "Change-Kind: feat")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(h.Root, filepath.FromSlash(h.Plugins["cech-example"].SkillPath()))); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []releasecheck.Arm{arm("cech-example-trailer", releasecheck.ArmWith), arm("cech-example-load-1", releasecheck.ArmRouted)} {
+		if o := h.Run(t.Context(), a, 1, 1); !o.Pass || o.Err {
+			t.Errorf("%s %s: outcome %+v; want the commit's case and skill to pass it", a.Case, a.Name, o)
+		}
+	}
+}
+
+// TestRunGradesWithinTheExport checks that a link the commit holds
+// cannot lead grading out of the export: a case's cech.toml that links
+// to a file outside it is a grading error, not that file's graders.
+func TestRunGradesWithinTheExport(t *testing.T) {
+	h, _ := newHarness(t)
+	export := t.TempDir()
+	if err := os.CopyFS(export, os.DirFS(fixture)); err != nil {
+		t.Fatal(err)
+	}
+	h.Fixtures = export
+	toml := filepath.Join(export, evalDir, "cech-example-trailer", "cech.toml")
+	outside := filepath.Join(t.TempDir(), "cech.toml")
+	src, err := os.ReadFile(toml)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(outside, src, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(toml); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, toml); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	o := h.Run(t.Context(), arm("cech-example-trailer", releasecheck.ArmWith), 1, 1)
+	if !o.Err || o.Pass {
+		t.Errorf("outcome %+v; want a grading error for a cech.toml that links out of the export", o)
 	}
 }
 
