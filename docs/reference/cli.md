@@ -57,6 +57,7 @@ It also refuses, and exits 1, when `cech eval --check` would find a problem in t
 When checking the cases is only denied a read, it exits 3.
 In a shallow clone without the release tags, it exits 3 and says to fetch them.
 It installs each plugin with those it depends on, and copies the fixture projects, from `HEAD`'s tree, so nothing uncommitted or ignored reaches a run.
+It grades each run by the cases and skills of that tree too, so an edit made while it runs changes no grade.
 It reads no variable that marks CI, such as `CI` or `GITHUB_ACTIONS`, so it behaves the same on a maintainer's machine and in CI.
 
 It needs Podman or Docker, and prefers Podman; with neither, it exits 3.
