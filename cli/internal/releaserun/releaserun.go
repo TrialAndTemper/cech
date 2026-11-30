@@ -45,8 +45,8 @@ type Key struct {
 type Harness struct {
 	// Name is the harness, as internal/evals names it.
 	Name string
-	// Root is the checkout, and FS the same folder, from which grading
-	// reads the cases, the skills and the run results.
+	// Root is the checkout, into which runs write their results, and FS
+	// the same folder, from which grading reads them.
 	Root string
 	FS   fs.FS
 	// Results is the slash path of this commit's results under Root,
@@ -54,10 +54,11 @@ type Harness struct {
 	Results string
 	// Fixtures is a folder holding the eval folders of the covered
 	// plugins as the commit holds them, so nothing uncommitted or
-	// ignored reaches a run.
+	// ignored reaches a run or its grade.
 	Fixtures string
 	// Marketplace and Latest are the staged marketplaces the arms
-	// install from: the commit's, and the latest final release's, or "".
+	// install from: the commit's, from which grading reads a plugin's
+	// SKILL.md too, and the latest final release's, or "".
 	Marketplace, Latest string
 	// Catalogue is the catalogue name both marketplaces use.
 	Catalogue string
@@ -315,7 +316,20 @@ func (h *Harness) erroredBefore(rel string) (string, bool) {
 func (h *Harness) grade(arm releasecheck.Arm, rel string, loaded evalrun.Loaded) releasecheck.Outcome {
 	p := h.Plugins[arm.Plugin]
 	caseDir := path.Join(evals.Dir, p.Category, p.Name, arm.Case)
-	v, err := evals.GradeRun(h.FS, p.SkillPath(), p.Name, caseDir, rel, h.Name)
+	// Through roots, so no link the commit holds leads a read out of the
+	// exports.
+	cases, err := os.OpenRoot(h.Fixtures)
+	if err != nil {
+		return releasecheck.Outcome{Abort: err}
+	}
+	defer func() { _ = cases.Close() }()
+	plugins, err := os.OpenRoot(h.Marketplace)
+	if err != nil {
+		return releasecheck.Outcome{Abort: err}
+	}
+	defer func() { _ = plugins.Close() }()
+	fsys := gradeFS{results: h.Results, res: h.FS, cases: cases.FS(), plugins: plugins.FS()}
+	v, err := evals.GradeRun(fsys, p.SkillPath(), p.Name, caseDir, rel, h.Name)
 	if err != nil {
 		cause := scrubbed(fmt.Errorf("grading: %w", err))
 		// run.json says so, so no figure reads the run as one that gave a
@@ -331,6 +345,26 @@ func (h *Harness) grade(arm releasecheck.Arm, rel string, loaded evalrun.Loaded)
 		Installed: h.installs(arm),
 		Failed:    v.Failed,
 	}
+}
+
+// gradeFS is what grading reads: a run folder from the checkout's
+// results, and the case, its graders and the plugin's SKILL.md from the
+// commit's export, the run's own inputs, so an edit to the checkout
+// while a check runs changes no grade, as the report names the commit.
+type gradeFS struct {
+	// results is the slash path of this commit's results.
+	results             string
+	res, cases, plugins fs.FS
+}
+
+func (g gradeFS) Open(name string) (fs.File, error) {
+	switch {
+	case name == g.results || strings.HasPrefix(name, g.results+"/"):
+		return g.res.Open(name)
+	case name == evals.Dir || strings.HasPrefix(name, evals.Dir+"/"):
+		return g.cases.Open(name)
+	}
+	return g.plugins.Open(name)
 }
 
 // scrubbed is err with its message rid of local paths, since the report
