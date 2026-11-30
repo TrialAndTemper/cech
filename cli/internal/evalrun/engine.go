@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"unicode"
 )
 
 // ErrNoEngine is returned when neither Podman nor Docker is found; the
@@ -57,9 +58,30 @@ func runCommand(ctx context.Context, env []string, name string, args ...string) 
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
 	if err != nil {
-		err = fmt.Errorf("%s %s: %w: %s", name, firstArg(args), err, strings.TrimSpace(stderr.String()))
+		err = fmt.Errorf("%s %s: %w: %s", name, firstArg(args), err, stderrTail(stderr.String()))
 	}
 	return stdout.Bytes(), stderr.Bytes(), err
+}
+
+// maxStderr is about how much of a command's stderr its error keeps:
+// the end, where the cause is, since a run's error reaches its results
+// and the report.
+const maxStderr = 2048
+
+// stderrTail is stderr, trimmed, or for a longer one its last maxStderr
+// bytes from the first whitespace on, so no part of a word cut in two,
+// such as a credential, is kept.
+func stderrTail(stderr string) string {
+	s := strings.TrimSpace(stderr)
+	if len(s) <= maxStderr {
+		return s
+	}
+	s = s[len(s)-maxStderr:]
+	i := strings.IndexFunc(s, unicode.IsSpace)
+	if i < 0 {
+		return "…"
+	}
+	return "… " + strings.TrimLeftFunc(s[i:], unicode.IsSpace)
 }
 
 func firstArg(args []string) string {
