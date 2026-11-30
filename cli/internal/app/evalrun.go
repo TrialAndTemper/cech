@@ -382,6 +382,17 @@ func listen(ctx context.Context, sink *otlpsink.Sink) (string, func(), error) {
 	return dir, func() { _ = srv.Close(); _ = os.RemoveAll(dir) }, nil
 }
 
+// releaseKey is the key of a harness's runs on image with model, a
+// credential of kind and the harness at harnessVersion, against the
+// latest final release latest, or nil (criterion 31).
+func releaseKey(image, model, kind, harnessVersion string, latest *evalchange.Release) releaserun.Key {
+	k := releaserun.Key{Image: image, Model: model, Cech: version.Current().Version, Credential: kind, Version: harnessVersion}
+	if latest != nil {
+		k.Latest = latest.Commit
+	}
+	return k
+}
+
 // staged are the trees the arms read, each as a commit holds it, so
 // nothing uncommitted or ignored reaches a run.
 type staged struct {
@@ -628,7 +639,7 @@ func (c harnessCheck) run(ctx context.Context) (releasecheck.HarnessReport, erro
 		Marketplace: c.stage.marketplace, Latest: c.stage.latest, LatestVersion: c.stage.latestVersion,
 		Catalogue: c.m.Data.Namespace, Plugins: c.byName, Needs: c.changes.Needs,
 		Credential: cred, Runner: batch, Sink: c.sink, Scratch: c.scratch,
-		Key: releaserun.Key{Image: s.Image, Model: s.Models[c.harness], Cech: version.Current().Version, Credential: cred.Kind, Version: hr.Version},
+		Key: releaseKey(s.Image, s.Models[c.harness], cred.Kind, hr.Version, c.changes.Latest),
 	}
 	parallel := c.parallel
 	if parallel <= 0 {

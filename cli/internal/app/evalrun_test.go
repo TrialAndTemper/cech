@@ -251,6 +251,22 @@ func TestExitFor(t *testing.T) {
 // that is not committed, and the latest final
 // release's plugins as its tag holds them, without a plugin added since
 // (criteria 23 and 28).
+// TestReleaseKey checks that the runs' key holds the latest final
+// release's commit, or none without a release (criterion 31).
+func TestReleaseKey(t *testing.T) {
+	for _, tc := range []struct {
+		latest *evalchange.Release
+		want   string
+	}{
+		{&evalchange.Release{Tag: "v0.1.0", Commit: "0a1b2c", Base: "3d4e5f"}, "0a1b2c"},
+		{nil, ""},
+	} {
+		if got := releaseKey("sha256:00", "sonnet", "api-key", "2.1.332", tc.latest).Latest; got != tc.want {
+			t.Errorf("Latest = %q for %+v; want %q", got, tc.latest, tc.want)
+		}
+	}
+}
+
 func TestStage(t *testing.T) {
 	dir := gitFixture(t)
 	skill := filepath.Join("plugins", "writing", "cech-example", "skills", "cech-example", "SKILL.md")
