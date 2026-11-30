@@ -2,6 +2,7 @@
 
 What a plugin's eval folder holds, and what `cech eval --check` checks in it ([ADR 25](../adr/0025-evals.md)).
 The two harnesses are named `claude-code` and `codex` in files and messages.
+[Write a plugin's evals](../guides/plugin-evals.md) walks through the job step by step.
 
 ## Layout
 
