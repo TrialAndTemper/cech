@@ -2,6 +2,7 @@
 
 `cech eval` {{.Cech}} wrote this report from its template.
 It ran on commit `{{.Commit}}` in the image `{{.Image}}`, whose ID is `{{.ImageID}}`.
+{{if .Release}}It compared with the latest final release in its clone's tags, `{{.Release}}` at commit `{{.ReleaseCommit}}`.{{else}}The clone's tags held no final release, so every plugin counted as new.{{end}}
 {{range .Harnesses}}
 ## {{.Name}}
 

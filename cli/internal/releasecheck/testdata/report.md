@@ -2,6 +2,7 @@
 
 `cech eval` 0.1.0 wrote this report from its template.
 It ran on commit `0123456789abcdef0123456789abcdef01234567` in the image `ghcr.io/trialandtemper/cech-eval@sha256:0000000000000000000000000000000000000000000000000000000000000000`, whose ID is `1111111111111111111111111111111111111111111111111111111111111111`.
+It compared with the latest final release in its clone's tags, `v0.1.0` at commit `89abcdef0123456789abcdef0123456789abcdef`.
 
 ## claude-code
 
