@@ -125,6 +125,8 @@ In every file and path of a run's folder, in why it errored and in why the check
 Of the container engine's error output, it keeps about the last 2,048 bytes, from the first space or line break in them, so no part of a word cut in two is kept.
 A run whose folder still holds a credential afterwards keeps only `key.json` and a `run.json` that says so, and counts as a run that errors.
 A run that changes a credential before writing it, such as by encoding it, gets past this ([ADR 26](../adr/0026-eval-runs-in-containers.md) item 5).
+A run whose telemetry cannot be read counts as a run that errors, and `run.json` says why.
+So does a run whose telemetry holds a token count that is not a whole number from 0 up, a cost that is not a finite number from 0 up, more cached input than input on Codex, or a total too large to hold.
 
 The report file `evals/reports/<commit>.md` comes from a template the CLI holds, so it has the same form at every release.
 It names the CLI's version, the commit, and the image with its ID, and for each harness its version, model, kind of credential, runs made or reused, the tokens of its finished runs and, on Claude Code, their cost, and why the check stopped early if it did.
