@@ -106,8 +106,8 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
 
 24. Each run's telemetry comes from its harness's OpenTelemetry, which `cech eval` receives itself over OTLP/HTTP, the OpenTelemetry protocol, with protobuf and decodes with the OpenTelemetry project's Go modules.
     A run keeps only the fields that [Evals](../../../docs/reference/evals.md) lists for `telemetry.json`, in its run results and never in a recording.
-    IF a run's telemetry cannot be read, THEN it counts as a run that errors.
-    Test: `cli/internal/otlpsink/otlpsink_test.go` `TestClaudeCode`, `TestCodex`, `TestRunsApart`, `TestRejected`; `cli/internal/releaserun/releaserun_test.go` `TestRunGradesAndKeeps`, `TestRunErrors`
+    IF a run's telemetry cannot be read, or holds a token count or cost that is not a valid number, or totals too large to hold, THEN it counts as a run that errors.
+    Test: `cli/internal/otlpsink/otlpsink_test.go` `TestClaudeCode`, `TestCodex`, `TestRunsApart`, `TestRejected`, `TestInvalidNumbers`, `TestWholeDoubleCount`; `cli/internal/releaserun/releaserun_test.go` `TestRunGradesAndKeeps`, `TestRunErrors`
 25. The report gives, on each harness, each skill version's description size in Unicode code points and the input tokens its plugin adds to the first request of the main agent loop.
     The versions are this commit's and, for compared cases, the latest final release's.
     The figure is the median, over the content and control cases, of the difference in that request's whole input between the k-th kept runs of the version's arm and of the arm without the plugin.
