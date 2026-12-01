@@ -276,6 +276,8 @@ Without a list this tier is skipped; set `CECH_REQUIRE_PRIVATE_TERMS=1` to make 
 Being named a plugin's owner or maintainer ([ADR 13](docs/adr/0013-attribution.md)) is a request for write access: a CECH maintainer grants it, or the name is removed before merge.
 Code owners get review requests for their plugins, and a code owner's approval is required to merge.
 
+Run `cech eval` only on changes you have read, a contributor's pull request included: a run is held in by its container alone, and a skill under test can tell the model to run any command ([ADR 26](docs/adr/0026-eval-runs-in-containers.md) item 5).
+
 Two rulesets guard `main`.
 The gate ruleset holds the gates, the branch rules and the merge queue, and nobody bypasses it; to repair `main` or a gate, an organisation owner may lift it for that change and opens an issue saying what was done and why.
 The review ruleset requires the code owner's approval and dismisses stale approvals.
