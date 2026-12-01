@@ -85,6 +85,7 @@ An API key or token is passed to a container as an environment variable, never o
 It writes each run's results under `evals/results/<commit>/` and the report to `evals/reports/<commit>.md` ([Evals](evals.md#run-results-and-reports)).
 A finished run with the same key is reused, not run again ([Evals](evals.md#run-results-and-reports)), so a check that stopped goes on where it stopped.
 Only one `cech eval` at a time may run on a commit's results; another exits 3.
+A `cech` built with no version keys its runs by the hash of its own binary ([Evals](evals.md#run-results-and-reports)), and exits 3 if it cannot read it.
 
 A harness has no result when it has no credential, when installing Claude Code, refreshing the Codex login, starting its proxy or reading its version fails, when not one of its runs gives a result, or when the runner itself cannot work, such as a run folder it cannot write.
 Its exit status is then:
@@ -93,7 +94,7 @@ Its exit status is then:
 | --- | --- |
 | 0 | Every bar passed, no plugin changed, or a `--dry-run` |
 | 1 | A bar failed or has no result, a refusal, a harness with no credential, a runner that cannot work, or an interrupt |
-| 3 | A harness with no result because installing Claude Code, refreshing the Codex login, starting its proxy or reading its version failed, or not one of its runs gave a result, while every other harness passed; or no engine, no image, an image it cannot pull, no git checkout, a denied read, a shallow clone, a results folder or report file it cannot create, or another `cech eval` on the same commit |
+| 3 | A harness with no result because installing Claude Code, refreshing the Codex login, starting its proxy or reading its version failed, or not one of its runs gave a result, while every other harness passed; or no engine, no image, an image it cannot pull, no git checkout, a denied read, a `cech` binary it cannot read, a shallow clone, a results folder or report file it cannot create, or another `cech eval` on the same commit |
 
 When both 1 and 3 apply, it exits 1.
 

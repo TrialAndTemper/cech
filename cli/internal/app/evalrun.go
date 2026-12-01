@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -233,6 +235,16 @@ func releaseCheck(ctx context.Context, opts runOptions, res *evalRunResult, stde
 	if settings.Image == "" {
 		return ExitUnreachable, errors.New("no eval image: none is published yet, so set CECH_EVAL_IMAGE to an image built from images/eval/")
 	}
+	// Read once, before any runs: a binary rebuilt in place while the
+	// check runs does not change its key.
+	exe, err := os.Executable()
+	if err != nil {
+		return ExitUnreachable, fmt.Errorf("cannot find the cech binary to key its runs: %w", err)
+	}
+	cech, err := cechBuild(version.Current().Version, exe)
+	if err != nil {
+		return ExitUnreachable, err
+	}
 	engine, err := evalrun.Detect(ctx)
 	if err != nil {
 		return ExitUnreachable, err
@@ -281,7 +293,7 @@ func releaseCheck(ctx context.Context, opts runOptions, res *evalRunResult, stde
 			hc := harnessCheck{
 				engine: engine, settings: settings, harness: h, otlpDir: otlpDir, sink: sink, parallel: opts.parallel,
 				dir: dir, fsys: fsys, m: m, byName: byName, changes: changes, cases: cases, stage: st,
-				results: results, scratch: filepath.Join(scratch, h),
+				results: results, scratch: filepath.Join(scratch, h), cech: cech,
 			}
 			hr, herr := hc.run(ctx)
 			mu.Lock()
@@ -406,11 +418,33 @@ func releaseNote(latest *evalchange.Release) string {
 	return fmt.Sprintf("comparing with %s, the latest final release in the local tags, at commit %s; run git fetch --tags if a newer one is out", latest.Tag, latest.Commit)
 }
 
-// releaseKey is the key of a harness's runs on image with model, a
-// credential of kind and the harness at harnessVersion, against the
-// latest final release latest, or nil (criterion 31).
-func releaseKey(image, model, kind, harnessVersion string, latest *evalchange.Release) releaserun.Key {
-	k := releaserun.Key{Image: image, Model: model, Cech: version.Current().Version, Credential: kind, Version: harnessVersion}
+// cechBuild is the cech of a run's key: its version v, or for a build
+// with none, v and the SHA-256 of its binary at exe, as SemVer build
+// metadata. Every build with no version says the same version, so only
+// the binary tells two of them apart, and a run made by other code is
+// never reused (criterion 31).
+func cechBuild(v, exe string) (string, error) {
+	if v != version.Dev {
+		return v, nil
+	}
+	f, err := os.Open(exe) // #nosec G304 -- the running cech binary
+	if err != nil {
+		return "", fmt.Errorf("cannot read the cech binary to key its runs: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", fmt.Errorf("cannot read the cech binary to key its runs: %w", err)
+	}
+	return v + "+sha256." + hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// releaseKey is the key of a harness's runs on image with model, by
+// cech, from cechBuild, with a credential of kind and the harness at
+// harnessVersion, against the latest final release latest, or nil
+// (criterion 31).
+func releaseKey(image, model, cech, kind, harnessVersion string, latest *evalchange.Release) releaserun.Key {
+	k := releaserun.Key{Image: image, Model: model, Cech: cech, Credential: kind, Version: harnessVersion}
 	if latest != nil {
 		k.Latest = latest.Commit
 	}
@@ -607,6 +641,8 @@ type harnessCheck struct {
 	stage    staged
 	results  string
 	scratch  string
+	// cech is the cech of the runs' key, from cechBuild.
+	cech string
 }
 
 // noResult is a harness report whose every bar has no result, for a
@@ -663,7 +699,7 @@ func (c harnessCheck) run(ctx context.Context) (releasecheck.HarnessReport, erro
 		Marketplace: c.stage.marketplace, Latest: c.stage.latest, LatestVersion: c.stage.latestVersion,
 		Catalogue: c.m.Data.Namespace, Plugins: c.byName, Needs: c.changes.Needs,
 		Credential: cred, Runner: batch, Sink: c.sink, Scratch: c.scratch,
-		Key: releaseKey(s.Image, s.Models[c.harness], cred.Kind, hr.Version, c.changes.Latest),
+		Key: releaseKey(s.Image, s.Models[c.harness], c.cech, cred.Kind, hr.Version, c.changes.Latest),
 	}
 	parallel := c.parallel
 	if parallel <= 0 {
