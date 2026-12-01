@@ -16,6 +16,7 @@ import (
 	"github.com/TrialAndTemper/cech/cli/internal/gitenv"
 	"github.com/TrialAndTemper/cech/cli/internal/marketplace"
 	"github.com/TrialAndTemper/cech/cli/internal/releasecheck"
+	"github.com/TrialAndTemper/cech/cli/internal/version"
 )
 
 // gitFixture copies the eval fixture into a new git repository with one
@@ -272,12 +273,43 @@ func TestReleaseKey(t *testing.T) {
 		latest *evalchange.Release
 		want   string
 	}{
-		{&evalchange.Release{Tag: "v0.1.0", Commit: "0a1b2c", Base: "3d4e5f"}, "0a1b2c"},
+		{&evalchange.Release{Tag: "v0.1.0", Commit: "0a1b2c"}, "0a1b2c"},
 		{nil, ""},
 	} {
-		if got := releaseKey("sha256:00", "sonnet", "api-key", "2.1.332", tc.latest).Latest; got != tc.want {
+		if got := releaseKey("sha256:00", "sonnet", "0.1.0", "api-key", "2.1.332", tc.latest).Latest; got != tc.want {
 			t.Errorf("Latest = %q for %+v; want %q", got, tc.latest, tc.want)
 		}
+	}
+}
+
+// TestCechBuild checks that a build with a version keys its runs by it,
+// and a build with none by the hash of its binary, so two such builds of
+// different code never share runs (criterion 31).
+func TestCechBuild(t *testing.T) {
+	if got, err := cechBuild("0.1.0", filepath.Join(t.TempDir(), "missing")); err != nil || got != "0.1.0" {
+		t.Errorf("a released build: %q, %v; want 0.1.0", got, err)
+	}
+	exe := filepath.Join(t.TempDir(), "cech")
+	key := func(content string) string {
+		t.Helper()
+		if err := os.WriteFile(exe, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := cechBuild(version.Dev, exe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	// The SHA-256 of "one".
+	if got, want := key("one"), version.Dev+"+sha256.7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed"; got != want {
+		t.Errorf("a build with no version: %q; want %q", got, want)
+	}
+	if key("one") == key("two") {
+		t.Error("two builds with no version share a key")
+	}
+	if _, err := cechBuild(version.Dev, filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Error("a binary that cannot be read: no error")
 	}
 }
 
