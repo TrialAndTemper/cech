@@ -200,6 +200,9 @@ type run struct {
 	first    first
 	received int
 	rejected int
+	// invalid counts the token counts and costs that were not valid, or
+	// whose sum would overflow, which a run could send on purpose.
+	invalid int
 }
 
 // Sink is an http.Handler that receives OTLP/HTTP exports for many runs
@@ -242,6 +245,9 @@ func (s *Sink) Run(id string) (Telemetry, error) {
 	t.FirstInput, t.FirstInputSeen = r.first.result()
 	if r.rejected > 0 {
 		return t, fmt.Errorf("run %q: %d of its exports were rejected", id, r.rejected)
+	}
+	if r.invalid > 0 {
+		return t, fmt.Errorf("run %q: %d of its token counts and costs were not valid", id, r.invalid)
 	}
 	return t, nil
 }
@@ -394,21 +400,21 @@ func (r *run) addRecord(rec *logspb.LogRecord) {
 	switch name := recordName(rec, attrs); name {
 	case claudeAPIRequest, strings.TrimPrefix(claudeAPIRequest, "claude_code."):
 		r.t.Requests++
-		in, _ := intAttr(attrs, claudeInput)
-		read, _ := intAttr(attrs, claudeCacheRead)
-		created, _ := intAttr(attrs, claudeCacheCreation)
-		out, _ := intAttr(attrs, claudeOutput)
-		r.t.InputTokens += in
-		r.t.CacheReadTokens += read
-		r.t.CacheCreationTokens += created
-		r.t.OutputTokens += out
-		if cost, ok := floatAttr(attrs, claudeCost); ok {
-			r.t.CostUSD += cost
-			r.t.CostReported = true
-		}
+		in := r.count(attrs, claudeInput)
+		read := r.count(attrs, claudeCacheRead)
+		created := r.count(attrs, claudeCacheCreation)
+		out := r.count(attrs, claudeOutput)
+		r.add(&r.t.InputTokens, in)
+		r.add(&r.t.CacheReadTokens, read)
+		r.add(&r.t.CacheCreationTokens, created)
+		r.add(&r.t.OutputTokens, out)
+		r.addCost(attrs)
 		if src, _ := stringAttr(attrs, claudeQuerySource); src == claudeMainLoop {
 			if seq, ok := intAttr(attrs, claudeSequence); ok {
-				r.first.offer(seq, in+read+created)
+				whole := in
+				r.add(&whole, read)
+				r.add(&whole, created)
+				r.first.offer(seq, whole)
 			}
 		}
 	case codexUserPrompt:
@@ -418,12 +424,17 @@ func (r *run) addRecord(rec *logspb.LogRecord) {
 			return
 		}
 		r.t.Requests++
-		in, _ := intAttr(attrs, codexInput)
-		cached, _ := intAttr(attrs, codexCached)
-		out, _ := intAttr(attrs, codexOutput)
-		r.t.InputTokens += in - cached
-		r.t.CacheReadTokens += cached
-		r.t.OutputTokens += out
+		in := r.count(attrs, codexInput)
+		cached := r.count(attrs, codexCached)
+		out := r.count(attrs, codexOutput)
+		if cached > in {
+			// The cached input is part of the input.
+			r.invalid++
+			cached = in
+		}
+		r.add(&r.t.InputTokens, in-cached)
+		r.add(&r.t.CacheReadTokens, cached)
+		r.add(&r.t.OutputTokens, out)
 		// Codex gives no sequence number, so the earliest record from the
 		// user prompt on wins, and among records with the same time, the
 		// one that came first.
@@ -528,14 +539,61 @@ func stringAttr(attrs map[string]*commonpb.AnyValue, key string) (string, bool) 
 	return v.StringValue, true
 }
 
+// count returns the token count key of attrs, or 0 without one; a count
+// that is not a whole number from 0 up is invalid, and counts as 0.
+func (r *run) count(attrs map[string]*commonpb.AnyValue, key string) int64 {
+	if _, there := attrs[key]; !there {
+		return 0
+	}
+	n, ok := intAttr(attrs, key)
+	if !ok || n < 0 {
+		r.invalid++
+		return 0
+	}
+	return n
+}
+
+// add adds n to the sum at sum, unless that would overflow, which makes
+// n invalid.
+func (r *run) add(sum *int64, n int64) {
+	if n > math.MaxInt64-*sum {
+		r.invalid++
+		return
+	}
+	*sum += n
+}
+
+// addCost adds the cost in attrs, if it has one, to the run's; a cost
+// that is not a finite number from 0 up, or that would make the sum
+// infinite, is invalid.
+func (r *run) addCost(attrs map[string]*commonpb.AnyValue) {
+	if _, there := attrs[claudeCost]; !there {
+		return
+	}
+	cost, ok := floatAttr(attrs, claudeCost)
+	sum := r.t.CostUSD + cost
+	if !ok || cost < 0 || math.IsNaN(cost) || math.IsInf(sum, 0) {
+		r.invalid++
+		return
+	}
+	r.t.CostUSD = sum
+	r.t.CostReported = true
+}
+
 // intAttr returns the attribute key as a whole number: harnesses may send
-// a count as an integer, a double or a decimal string.
+// a count as an integer, a double or a decimal string. A double with a
+// fraction, or out of an int64's range, is not one.
 func intAttr(attrs map[string]*commonpb.AnyValue, key string) (int64, bool) {
 	switch v := attrs[key].GetValue().(type) {
 	case *commonpb.AnyValue_IntValue:
 		return v.IntValue, true
 	case *commonpb.AnyValue_DoubleValue:
-		return int64(v.DoubleValue), true
+		d := v.DoubleValue
+		// -2^63 is an int64, 2^63 is not.
+		if d != math.Trunc(d) || d < math.MinInt64 || d >= math.MaxInt64 {
+			return 0, false
+		}
+		return int64(d), true
 	case *commonpb.AnyValue_StringValue:
 		n, err := strconv.ParseInt(strings.TrimSpace(v.StringValue), 10, 64)
 		return n, err == nil

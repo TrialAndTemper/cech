@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -340,6 +341,70 @@ func TestRejected(t *testing.T) {
 	export(t, srv, "/r/v1/logs", valid)
 	if _, err := sink.Run("r"); err == nil || errors.Is(err, ErrNoTelemetry) || !strings.Contains(err.Error(), "6 of its exports were rejected") {
 		t.Errorf("run r: got %v; want 6 rejected exports", err)
+	}
+}
+
+// TestInvalidNumbers checks that a token count or cost that is not a
+// valid number, or whose sum would overflow, makes its run's telemetry an
+// error, so the run counts as a run that errors rather than writing
+// totals that are wrong or cannot be written (criterion 24). Anything in
+// a run's container can send them.
+func TestInvalidNumbers(t *testing.T) {
+	claude := func(attrs ...*commonpb.KeyValue) *logspb.LogRecord {
+		return &logspb.LogRecord{EventName: "claude_code.api_request", Attributes: attrs}
+	}
+	codex := func(in, cached int64) *logspb.LogRecord {
+		return &logspb.LogRecord{Attributes: []*commonpb.KeyValue{
+			str("event.name", "codex.sse_event"), str("event.kind", "response.completed"),
+			num("input_token_count", in), num("cached_token_count", cached),
+		}}
+	}
+	for _, tc := range []struct {
+		name    string
+		records []*logspb.LogRecord
+	}{
+		{"NaN cost", []*logspb.LogRecord{claude(str("cost_usd", "NaN"))}},
+		{"infinite cost", []*logspb.LogRecord{claude(dbl("cost_usd", math.Inf(1)))}},
+		{"negative cost", []*logspb.LogRecord{claude(dbl("cost_usd", -0.5))}},
+		{"cost that is not a number", []*logspb.LogRecord{claude(str("cost_usd", "free"))}},
+		{"costs whose sum is infinite", []*logspb.LogRecord{claude(dbl("cost_usd", math.MaxFloat64)), claude(dbl("cost_usd", math.MaxFloat64))}},
+		{"negative count", []*logspb.LogRecord{claude(num("input_tokens", -1))}},
+		{"count with a fraction", []*logspb.LogRecord{claude(dbl("output_tokens", 1.5))}},
+		{"NaN count", []*logspb.LogRecord{claude(dbl("cache_read_tokens", math.NaN()))}},
+		{"count out of range", []*logspb.LogRecord{claude(dbl("cache_creation_tokens", 1e19))}},
+		{"counts whose sum overflows", []*logspb.LogRecord{claude(num("input_tokens", math.MaxInt64)), claude(num("input_tokens", 1))}},
+		{"first input that overflows", []*logspb.LogRecord{claude(
+			str("query_source", "sdk"), num("event.sequence", 1), num("input_tokens", math.MaxInt64), num("cache_read_tokens", 1),
+		)}},
+		{"more cached input than input", []*logspb.LogRecord{codex(10, 11)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sink := New()
+			srv := httptest.NewServer(sink)
+			defer srv.Close()
+			export(t, srv, "/r/v1/logs", logsRequest(t, tc.records...))
+			tel, err := sink.Run("r")
+			if err == nil || !strings.Contains(err.Error(), "1 of its token counts and costs were not valid") {
+				t.Errorf("got %v; want one value that is not valid", err)
+			}
+			if math.IsNaN(tel.CostUSD) || math.IsInf(tel.CostUSD, 0) || tel.CostUSD < 0 || min(tel.InputTokens, tel.OutputTokens, tel.CacheReadTokens, tel.CacheCreationTokens, tel.FirstInput) < 0 {
+				t.Errorf("telemetry %+v keeps the value", tel)
+			}
+		})
+	}
+}
+
+// TestWholeDoubleCount checks that a token count sent as a double with
+// no fraction counts, as a harness may send one so.
+func TestWholeDoubleCount(t *testing.T) {
+	sink := New()
+	srv := httptest.NewServer(sink)
+	defer srv.Close()
+	export(t, srv, "/r/v1/logs", logsRequest(t, &logspb.LogRecord{
+		EventName: "claude_code.api_request", Attributes: []*commonpb.KeyValue{dbl("output_tokens", 3)},
+	}))
+	if tel, err := sink.Run("r"); err != nil || tel.OutputTokens != 3 {
+		t.Errorf("got %d output tokens, %v; want 3", tel.OutputTokens, err)
 	}
 }
 
