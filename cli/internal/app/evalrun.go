@@ -191,6 +191,9 @@ func releaseCheck(ctx context.Context, opts runOptions, res *evalRunResult, stde
 	} else if err != nil {
 		return ExitFailure, err
 	}
+	// Only a tag points to a release commit, so a plain git fetch or git
+	// pull brings no new release: say which one this check goes by.
+	_, _ = fmt.Fprintf(stderr, "cech: %s\n", releaseNote(changes.Latest))
 	covered := changes.Covered()
 	if len(named) > 0 {
 		covered = named
@@ -269,7 +272,7 @@ func releaseCheck(ctx context.Context, opts runOptions, res *evalRunResult, stde
 	if err != nil {
 		return ExitFailure, err
 	}
-	report := releasecheck.Report{Commit: commit, Image: imageName, ImageID: settings.Image, Cech: version.Current().Version}
+	report := newReport(commit, imageName, settings.Image, changes.Latest)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	errs := map[string]error{}
@@ -380,6 +383,27 @@ func listen(ctx context.Context, sink *otlpsink.Sink) (string, func(), error) {
 	srv := &http.Server{Handler: sink, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	return dir, func() { _ = srv.Close(); _ = os.RemoveAll(dir) }, nil
+}
+
+// newReport is the head of the report of a check of commit in the image
+// imageName, whose ID is imageID. It names latest, the latest final
+// release, unless it is nil; the harnesses' parts are added later
+// (criterion 27).
+func newReport(commit, imageName, imageID string, latest *evalchange.Release) releasecheck.Report {
+	r := releasecheck.Report{Commit: commit, Image: imageName, ImageID: imageID, Cech: version.Current().Version}
+	if latest != nil {
+		r.Release, r.ReleaseCommit = latest.Tag, latest.Commit
+	}
+	return r
+}
+
+// releaseNote says which latest final release, latest or nil, the check
+// compares with, and how to fetch a newer one.
+func releaseNote(latest *evalchange.Release) string {
+	if latest == nil {
+		return "no final release in the local tags, so every plugin is new; run git fetch --tags if one is out"
+	}
+	return fmt.Sprintf("comparing with %s, the latest final release in the local tags, at commit %s; run git fetch --tags if a newer one is out", latest.Tag, latest.Commit)
 }
 
 // releaseKey is the key of a harness's runs on image with model, a
