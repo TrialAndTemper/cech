@@ -13,6 +13,7 @@ The command's flags, refusals and exit statuses are in the section `cech eval` o
 1. A content or control case runs in two arms, with the plugin and without it, and a trigger case runs routed and unrouted.
    A content case of a changed plugin (criterion 22) that the latest final release also had runs in a third arm, `latest-release`, with that release's plugin.
    Each arm starts at five runs.
+   Before it starts, `cech eval` names the latest final release in the local tags, or says there is none, and says to run `git fetch --tags` if a newer one is out.
    Test: `cli/internal/app/evalrun_test.go` `TestEvalDryRun`, `TestEvalComparesAChangedPlugin`; `cli/internal/releasecheck/check_test.go` `TestArmsAndBars`; `cli/internal/releaserun/releaserun_test.go` `TestRunBuildsEachArm`
 2. WHEN a bar is unclear, THEN each arm it reads gets five more runs, up to the cap.
    While the budget lasts, the unclear bar whose arms have the fewest runs goes first.
@@ -119,7 +120,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
     Test: `cli/internal/evalrun/run_test.go` `TestExecuteClaude`; `cli/internal/evals/live_test.go` `TestTrimMakesARecording`, `TestScrub`
 27. `cech eval` writes the report file `evals/reports/<commit>.md` from a template built into the CLI, with what [Evals](../../../docs/reference/evals.md) lists, the runs' tokens and cost among it.
     The file passes `mise run lint:markdown` and holds no local path, which `cech eval --check` checks; its template has no field for a session id or account data.
-    Test: `cli/internal/app/evalrun_test.go` `TestEvalDryRun`; `cli/internal/app/eval_test.go` `TestEvalCheckPasses`, `TestEvalCheckFindings`; `cli/internal/releasecheck/check_test.go` `TestCheckGraders`; `cli/internal/releasecheck/report_test.go` `TestRender`; `cli/internal/releaserun/releaserun_test.go` `TestRunFailedGraders`
+    Test: `cli/internal/app/evalrun_test.go` `TestEvalDryRun`, `TestNewReport`; `cli/internal/app/eval_test.go` `TestEvalCheckPasses`, `TestEvalCheckFindings`; `cli/internal/releasecheck/check_test.go` `TestCheckGraders`; `cli/internal/releasecheck/report_test.go` `TestRender`, `TestRenderWithoutARelease`; `cli/internal/releaserun/releaserun_test.go` `TestRunFailedGraders`
 
 ### The command
 
