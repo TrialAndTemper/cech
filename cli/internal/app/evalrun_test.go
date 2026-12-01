@@ -69,6 +69,11 @@ func TestEvalDryRun(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "evals", "results")); !os.IsNotExist(err) {
 		t.Errorf("a dry run wrote evals/results/: %v", err)
 	}
+	// With no release tag, it says it compares with none, and prints
+	// nothing else on stderr (criterion 1).
+	if want := "cech: no final release in the local tags, so every plugin is new; run git fetch --tags if one is out\n"; stderr != want {
+		t.Errorf("stderr %q; want %q", stderr, want)
+	}
 }
 
 // TestEvalRefusesADirtyTree checks that cech eval will not run on a
@@ -126,6 +131,10 @@ func TestEvalComparesAChangedPlugin(t *testing.T) {
 	gitIn(t, dir, "switch", "--quiet", "--detach")
 	gitIn(t, dir, "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "--message", "chore: release 0.1.0")
 	gitIn(t, dir, "tag", "v0.1.0")
+	release, err := gitOut(t.Context(), dir, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
 	gitIn(t, dir, "switch", "--quiet", "main")
 	skill := filepath.Join(dir, "plugins", "writing", "cech-example", "skills", "cech-example", "SKILL.md")
 	src, err := os.ReadFile(skill)
@@ -148,6 +157,11 @@ func TestEvalComparesAChangedPlugin(t *testing.T) {
 	// case's latest-release arm.
 	if len(res.Plan) != 1 || res.Plan[0].FirstRuns != 85 {
 		t.Errorf("plan %+v; want 85 runs to start", res.Plan)
+	}
+	// It names the release it compares with, as a plain git pull brings
+	// no new one (criterion 1).
+	if want := "comparing with v0.1.0, the latest final release in the local tags, at commit " + release + "; run git fetch --tags if a newer one is out"; !strings.Contains(stderr, want) {
+		t.Errorf("stderr %q; want %q", stderr, want)
 	}
 }
 
@@ -264,6 +278,18 @@ func TestReleaseKey(t *testing.T) {
 		if got := releaseKey("sha256:00", "sonnet", "api-key", "2.1.332", tc.latest).Latest; got != tc.want {
 			t.Errorf("Latest = %q for %+v; want %q", got, tc.latest, tc.want)
 		}
+	}
+}
+
+// TestNewReport checks that the report names the latest final release
+// and its commit, or none without a release (criterion 27).
+func TestNewReport(t *testing.T) {
+	r := newReport("c0ffee", "cech-eval", "sha256:00", &evalchange.Release{Tag: "v0.1.0", Commit: "0a1b2c"})
+	if r.Release != "v0.1.0" || r.ReleaseCommit != "0a1b2c" {
+		t.Errorf("with a release: %q at %q; want v0.1.0 at 0a1b2c", r.Release, r.ReleaseCommit)
+	}
+	if r := newReport("c0ffee", "cech-eval", "sha256:00", nil); r.Release != "" || r.ReleaseCommit != "" {
+		t.Errorf("without a release: %q at %q; want none", r.Release, r.ReleaseCommit)
 	}
 }
 

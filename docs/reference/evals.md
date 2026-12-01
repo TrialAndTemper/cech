@@ -128,6 +128,7 @@ A run that changes a credential before writing it, such as by encoding it, gets 
 
 The report file `evals/reports/<commit>.md` comes from a template the CLI holds, so it has the same form at every release.
 It names the CLI's version, the commit, and the image with its ID, and for each harness its version, model, kind of credential, runs made or reused, the tokens of its finished runs and, on Claude Code, their cost, and why the check stopped early if it did.
+It names the latest final release it compared with and that release's commit, or says the clone's tags held none.
 It then has these sections for each harness:
 
 - Bars: each bar's result, its range and the runs it read, then each control or drop bar whose range shows a difference smaller than the threshold;

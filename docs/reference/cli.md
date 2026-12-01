@@ -48,6 +48,9 @@ A result is `pass`, `fail`, or `no result`: for a bar still unclear at the cap o
 #### The release check
 
 The latest final release is the tag `vX.Y.Z` with the highest version and no `-rc.N` ([Release builds](marketplace.md#release-builds)); with no such tag, every plugin counts as new.
+The check reads the local tags.
+Only a tag points to a release commit, so a plain `git fetch` or `git pull` brings no new release.
+Before it starts, it names on stderr the release it compares with, or says there is none, and says to run `git fetch --tags` if a newer one is out.
 A plugin has changed when a file in its folder differs between `HEAD` and the commit of `main` the release was cut from, so the versions the release itself writes do not count; a change that `cech build` writes into every plugin folder, such as one from `data/marketplace.toml` or `LICENSE`, changes every plugin.
 A plugin has also changed when a plugin it depends on is new or changed.
 With no plugin changed and no `--plugin`, it says so and exits 0.
