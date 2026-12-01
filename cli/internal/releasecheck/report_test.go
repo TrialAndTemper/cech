@@ -3,6 +3,7 @@ package releasecheck
 import (
 	"flag"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/TrialAndTemper/cech/cli/internal/evalstats"
@@ -20,6 +21,7 @@ func TestRender(t *testing.T) {
 		Image:   "ghcr.io/trialandtemper/cech-eval@sha256:0000000000000000000000000000000000000000000000000000000000000000",
 		ImageID: "1111111111111111111111111111111111111111111111111111111111111111",
 		Cech:    "0.1.0",
+		Release: "v0.1.0", ReleaseCommit: "89abcdef0123456789abcdef0123456789abcdef",
 		Harnesses: []HarnessReport{{
 			Name: "claude-code", Version: "2.1.332", Model: "claude-haiku-5-5", Credential: "a subscription",
 			Result: Result{
@@ -60,5 +62,17 @@ func TestRender(t *testing.T) {
 	}
 	if string(got) != string(want) {
 		t.Errorf("report differs from %s; run with -update after an intended change:\n%s", golden, got)
+	}
+}
+
+// TestRenderWithoutARelease checks that a report of a check with no
+// final release in the tags says every plugin counted as new.
+func TestRenderWithoutARelease(t *testing.T) {
+	got, err := Render(Report{Commit: "0123456789abcdef0123456789abcdef01234567", Image: "cech-eval", ImageID: "11", Cech: "0.1.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "The clone's tags held no final release, so every plugin counted as new.\n"; !strings.Contains(string(got), want) {
+		t.Errorf("report lacks %q:\n%s", want, got)
 	}
 }

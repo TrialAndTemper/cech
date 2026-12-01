@@ -15,6 +15,9 @@ type Report struct {
 	// Image is the eval image as named, and ImageID its ID, which the runs
 	// went by.
 	Commit, Image, ImageID, Cech string
+	// Release is the tag of the latest final release the check compared
+	// with, and ReleaseCommit its commit; both "" without one.
+	Release, ReleaseCommit string
 	// Harnesses are in the order the check ran them.
 	Harnesses []HarnessReport
 }
