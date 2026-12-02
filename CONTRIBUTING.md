@@ -1,7 +1,7 @@
 # Contributing to CECH
 
 Thank you for helping.
-This guide covers set-up, the gates, writing, commits, issues, pull requests and keeping CECH vendor-neutral.
+This page covers set-up, the gates, writing, commits, issues, pull requests and keeping CECH vendor-neutral.
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 Report security problems privately, as [SECURITY.md](SECURITY.md) explains, not in an issue.
 

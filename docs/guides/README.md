@@ -1,8 +1,8 @@
 # Guides
 
-Each guide walks a user through one job with CECH: the user's problem, what to prepare, what to run, what the result means and what to do after a later change ([ADR 2](../adr/0002-where-each-kind-of-text-lives.md) item 6).
-A guide covers only what exists, and links to the [reference](../reference/README.md) for every detail.
-The reason behind each choice is in the [ADRs](../adr/README.md).
+Each guide walks you through one job with CECH's files and commands, such as writing a plugin's evals, from the problem to the result ([ADR 2](../adr/0002-where-each-kind-of-text-lives.md) item 6).
+A guide gives the steps, the [reference](../reference/README.md) gives every rule they rely on, and the [ADRs](../adr/README.md) give the reasons.
+How to contribute to CECH itself, such as its gates and commit rules, is in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 A change to behaviour that a guide describes updates the guide in the same commit.
 
@@ -12,22 +12,43 @@ A change to behaviour that a guide describes updates the guide in the same commi
 
 ## Writing a guide
 
-Start from these sections, and add or drop one where the job needs it:
+Write a guide when a job takes several steps across more than one file or command.
+A rule about one file or command goes on its reference page instead.
+
+Start from this skeleton, which [Write a plugin's evals](plugin-evals.md) follows:
 
 ```markdown
-# <The job, as an imperative: "Write a plugin's evals">
+# <The job, as an imperative, such as "Write a plugin's evals">
 
 **Problem:** <what the user needs, in one sentence.>
 
 **Solution:** <what they do, and what CECH then does for them, in two to four sentences.>
 
 ## What to prepare
-## <What to run>
+
+<The files and set-up the job needs, with a small example of each.>
+
+## <A step, as an imperative, such as "Run the check"; one section per step>
+
+<What to do, with the commands in a fenced block.>
+
 ## Read the result
+
+<Each outcome the user can see, such as an exit status or a message, and what to do next.>
+
 ## After a change
+
+<Each later change that means repeating a step, and which step.>
+
 ## Details
+
+<Links to the reference pages and ADRs the job relies on, one line each.>
 ```
 
-- Link to the reference for every rule; do not copy it.
-- Use invented examples, such as `acme`, and check each example against the code.
-- Add the guide to the list above.
+Keep every section, and leave one out only when the job has nothing for it.
+
+- Describe only what exists: a command or file that is not built yet stays out.
+- Link to the reference for every rule; do not copy it, and do not link into `changes/`, since its folders move.
+- Use invented examples, such as `acme`, and run each command and example before you commit.
+- Name the file in lower-case words joined by `-`, such as `plugin-evals.md`.
+- Add the guide to the list above, and link to it from the reference page it relies on most.

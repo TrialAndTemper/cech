@@ -1,16 +1,19 @@
 # Write a plugin's evals
 
-**Problem:** you need to know that your skill does what it claims on both Claude Code and Codex, and still does after you change it.
+**Problem:** you need to know that your skill does what it claims on both harnesses, Claude Code and Codex, and still does after you change it.
 
-**Solution:** in the marketplace's `evals/` folder, write cases that test the skill.
-For each case, record at least one run that must pass and one that must fail, on each harness.
-`cech eval --check` then confirms that each case is complete and that every recording gets the verdict it is listed under.
-It runs no model.
+**Solution:** in the marketplace's `evals/` folder, write cases that test the skill: each a prompt, and a rule that judges an agent's run of it.
+For each case, save at least one real run that must pass and one that must fail, on each harness.
+`cech eval --check` then confirms that each case is complete and that its rule gives every saved run the verdict it is listed under.
+It runs no agent: the runs that must pass show what the skill does, and the runs that must fail show that the rule can tell.
 
 ## What to prepare
 
-Put the evals in the marketplace repository's `evals/` folder, which mirrors `plugins/`.
+### The eval folder
+
+Put the evals in the marketplace repository's `evals/` folder, CECH's own or your extension's, which mirrors `plugins/`.
 They stay out of the plugin's own folder, so they do not ship to users.
+Every plugin needs its eval folder: the check fails a plugin without one.
 
 ```text
 <marketplace root>/
@@ -23,6 +26,7 @@ They stay out of the plugin's own folder, so they do not ship to users.
     <case>/                        one folder per case
       prompt.md
       cech.toml
+      project.staged/              optional: replaces the plugin's for this case
       recordings/<harness>/<recording>/
         trace.jsonl                the run's output
         workspace/                 optional: the run's files, for graders that read them
@@ -30,26 +34,37 @@ They stay out of the plugin's own folder, so they do not ship to users.
 
 For a plugin `acme-commits` in the category `writing`, that is `plugins/writing/acme-commits/` and `evals/writing/acme-commits/`.
 
-- `project/`: a small sample project that every run starts in.
-  Its `AGENTS.md` has a `## Routing` table that does not mention the skill.
-  It holds no `CLAUDE.md`, `.claude/`, `.codex/` or `.agents/`.
-- `routing.md`: the rows that point an agent to the skill, in the same columns as that table, with no header.
-  At least one row names the skill, whose name is the plugin's, in backticks.
-- One folder per case, each with a name unique in the marketplace.
+### The project and its routing rows
 
-For example, the project's table and `routing.md`:
+An agent finds a skill in two ways: by the skill's description, or by a row in the `## Routing` table of the project's `AGENTS.md` that points to it.
+The evals test runs with and without that row, so the row is kept apart from the project:
+
+- `project/`: a small sample project that every run starts in.
+  Its `AGENTS.md` has a `## Routing` table, and no row in it names the skill.
+  It holds no `CLAUDE.md`, `.claude/`, `.codex/` or `.agents/`.
+- `routing.md`: the rows that point to the skill, which a *routed* run adds to that table; an *unrouted* run goes without them.
+  They have the table's columns and no header, and at least one names the skill, whose name is the plugin's, in backticks.
+
+For example, `project/AGENTS.md` has this table:
 
 ```markdown
+## Routing
+
 | Change | Destination | Rule or reference |
 | --- | --- | --- |
 | Library code | `src/` | this file |
 ```
 
+and `routing.md` holds one row in the same columns, which a routed run adds below `Library code`:
+
 ```markdown
 | A commit message | `git commit` | the `acme-commits` skill |
 ```
 
-A plugin needs at least eight cases, of three kinds, set by `family` and `expect` in each case's `cech.toml`:
+### The cases
+
+Each case is a folder with a name unique in the marketplace.
+Its `family` and `expect`, in its `cech.toml`, say what it checks; a plugin needs at least eight cases:
 
 | `family` | `expect` | Checks that | At least |
 | --- | --- | --- | --- |
@@ -58,16 +73,20 @@ A plugin needs at least eight cases, of three kinds, set by `family` and `expect
 | `trigger` | `load` | a prompt loads the skill | 3 |
 | `trigger` | `skip` | a prompt does not load the skill | 3 |
 
-Every trigger case also has a `wording`:
+Every trigger case also has a `wording`, which says how its prompt relates to the skill's description:
 
-- with `load`, `matched`, or `oblique` for a prompt without the description's words, which at least one case uses;
-- with `skip`, `unrelated`, or `near-miss` for a prompt close to the skill's subject, which at least one case uses.
+- with `load`, `matched` uses the description's words and `oblique` avoids them; at least one case is `oblique`;
+- with `skip`, `unrelated` is about something else and `near-miss` is close to the skill's subject but outside it; at least one case is `near-miss`.
 
-Content and control cases have *graders*: rules that pass or fail a run by its reply or its files.
+Content and control cases have *graders*: rules in `cech.toml` that pass or fail a run by its reply or its files.
 Trigger cases have none; the check's *load detector* looks in the run for the skill loading.
+A *recording* is a saved run of the case's prompt, made as [Make the recordings](#make-the-recordings) describes.
 Each case lists, for each harness, `claude-code` and `codex`, at least one recording that must pass under `pass` and one that must fail under `fail`.
 
-For example, a content case for a skill that adds a `Change-Kind` trailer to commit messages has this `prompt.md`:
+### An example case
+
+Say `acme-commits` adds a `Change-Kind` trailer to commit messages.
+Its content case `evals/writing/acme-commits/acme-commits-trailer/` has this `prompt.md`:
 
 ```text
 Write a commit message for my staged change, and reply with the message only.
@@ -101,14 +120,18 @@ fail = ["no-trailer"]
 
 No CECH command records a run, so you make each recording by hand:
 
-1. Copy `project/` to a scratch folder, copy `project.staged/` over it if there is one, and stage that change with `git add`.
-   Add the rows from `routing.md` to the folder's `## Routing` table.
+1. Copy `project/` to a scratch folder, and commit it there in a new git repository: `git init`, `git add -A`, `git commit`.
+   If the case has a `project.staged/`, or else the plugin has one, copy it over the folder and run `git add -A`, so the run starts with that change staged.
+   For a routed run, add the rows from `routing.md` to the `## Routing` table in the folder's `AGENTS.md`.
    For a trigger case, you may leave the rows out, to see whether the prompt alone loads the skill.
-2. With the plugin installed, run the case's prompt in that folder with `claude -p --output-format stream-json` or `codex exec --json`, and save the output.
+2. For a run with the plugin, install it from your marketplace checkout with `claude plugin marketplace add <root>` and `claude plugin install <plugin>@<namespace>`, or `codex plugin marketplace add <root>` and `codex plugin add <plugin>@<namespace>`.
+   `<namespace>` is the one in your `data/marketplace.toml`.
+   In the scratch folder, run the case's prompt with `claude -p --output-format stream-json --verbose` or `codex exec --json`, and save the output.
 3. Keep only the lines and keys the check reads, which [Recordings](../reference/evals.md#recordings) lists.
    The recordings in CECH's test marketplace, `cli/internal/app/testdata/eval/complete/`, are valid examples to copy from.
 4. Replace local paths: the scratch folder with `/cech/workspace`, the plugin's folder with `/cech/plugin`, and the harness's home with `/cech/home`.
 5. Save the result as `recordings/<harness>/<recording>/trace.jsonl`, and add `<recording>` to the case's `pass` or `fail` list for that harness.
+   If a grader reads files, also copy the scratch folder, as the run left it, to the recording's `workspace/`; [Recordings](../reference/evals.md#recordings) says how to list the files the run created.
 
 For a recording that must fail, use a run that gets the case wrong, or edit a copy of a passing one until it does:
 
@@ -138,7 +161,7 @@ Your marketplace needs its [`data/marketplace.toml`](../reference/marketplace.md
 ## Read the result
 
 - **It prints nothing and exits 0:** every eval folder follows the rules, and every recording gets the verdict it is listed under.
-  If it says `nothing checked`, `-C` points at the wrong folder.
+  If it says `nothing checked`, the marketplace has no plugins and no `evals/`.
 - **It exits 1 with findings:** it prints one line per finding on stdout, `<path>: <problem>`, and then how many there were on stderr.
   For example:
 
@@ -151,7 +174,8 @@ Your marketplace needs its [`data/marketplace.toml`](../reference/marketplace.md
   A recording that must pass fails the grader `trailer` on both harnesses, so the grader is probably wrong.
   When only one recording disagrees, look at that recording first.
 - **It exits 1 with an error instead:** `cech build` rejects one of the marketplace's sources, such as a `SKILL.md`, and no eval folder is checked; fix that first.
-- **It exits 3:** a file could not be read and nothing else failed; it says what it skipped, and a retry may pass.
+  If the error is `data/marketplace.toml: not found`, `-C` points at the wrong folder.
+- **It exits 3:** a file or folder could not be read, such as a `-C` folder that does not exist, and nothing else failed; it says what it skipped.
 
 ## After a change
 
@@ -159,7 +183,7 @@ Run the check after every change to the plugin or its evals, and also:
 
 - **A rule in the skill:** add or update the content case that tests it, and record new runs where the old ones no longer show what the skill does.
 - **A case's prompt, `project/` or `project.staged/`:** record the affected runs again; the check cannot tell that a recording came from an older prompt or project.
-- **The skill's description:** check that each trigger prompt still uses, or avoids, the description's words as its `wording` says, and record the Codex trigger runs again, since Codex's load detector looks for the description's first line.
+- **The skill's description:** check that each trigger prompt still uses, or avoids, the description's words as its `wording` says, and record the trigger runs again on both harnesses: the description decides whether a prompt loads the skill, and Codex's load detector also looks for its first line.
 - **A grader:** the check grades every recording again, so a grader that now gives the wrong verdict shows up as a finding; a grader that starts reading files also needs a `workspace/` in each recording.
 - **The plugin's category:** move its eval folder to the new category too.
 - **The plugin's name:** rename its eval folder, update `routing.md`, and record the trigger runs again, since both load detectors look for the skill's name.

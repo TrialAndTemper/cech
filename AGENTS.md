@@ -3,7 +3,7 @@
 ## Where am I?
 
 The root of CECH, a marketplace of agent skills for Claude Code and Codex that organisations extend rather than fork ([README](README.md)).
-It has no skills yet: the tree holds the decision records, the pages on what CECH does now, a first guide, a first `cech` CLI that prints its version, generates a marketplace's files, checks a marketplace's eval cases and sets up a project with a marketplace release, the gates that check every change, and their tests.
+It has no skills yet: the tree holds the decision records, the pages on what CECH does now, the guides to one job each, a first `cech` CLI that prints its version, generates a marketplace's files, checks a marketplace's eval cases and sets up a project with a marketplace release, the gates that check every change, and their tests.
 This is the only `AGENTS.md` layer, so it answers for every path.
 An `AGENTS.md` in an eval fixture project (`project/` or `project.staged/`), whether under `evals/` or in a fixture marketplace under `cli/internal/app/testdata/`, is test data for eval runs, not a layer.
 
