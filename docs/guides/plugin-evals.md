@@ -36,13 +36,14 @@ For a plugin `acme-commits` in the category `writing`, that is `plugins/writing/
 
 ### The project and its routing rows
 
-An agent finds a skill in two ways: by the skill's description, or by a row in the `## Routing` table of the project's `AGENTS.md` that points to it.
-The evals test runs with and without that row, so the row is kept apart from the project:
+A project that uses your skill can send work to it with a row in the `## Routing` table of its `AGENTS.md`, the file an agent reads first.
+An agent loads a skill more often with such a row than from the skill's description alone, so the evals test both: a *routed* run has your rows, an *unrouted* run has none.
+You write the rows once, in `routing.md`, and keep them out of the project:
 
 - `project/`: a small sample project that every run starts in.
-  Its `AGENTS.md` has a `## Routing` table, and no row in it names the skill.
-  It holds no `CLAUDE.md`, `.claude/`, `.codex/` or `.agents/`.
-- `routing.md`: the rows that point to the skill, which a *routed* run adds to that table; an *unrouted* run goes without them.
+  Its `AGENTS.md` has a `## Routing` table with no row for the skill, so an unrouted run has no route to it.
+  It holds no `CLAUDE.md`, `.claude/`, `.codex/` or `.agents/`: Claude Code reads `AGENTS.md` only when no `CLAUDE.md` is beside it, and the folders would add settings or skills of their own.
+- `routing.md`: your rows, which a routed run adds to that table.
   They have the table's columns and no header, and at least one names the skill, whose name is the plugin's, in backticks.
 
 For example, `project/AGENTS.md` has this table:
@@ -63,30 +64,9 @@ and `routing.md` holds one row in the same columns, which a routed run adds belo
 
 ### The cases
 
-Each case is a folder with a name unique in the marketplace.
-Its `family` and `expect`, in its `cech.toml`, say what it checks; a plugin needs at least eight cases:
-
-| `family` | `expect` | Checks that | At least |
-| --- | --- | --- | --- |
-| `content` | `better` | the skill makes a reply follow one of its rules, the case's `claim` | 1 |
-| `control` | `same` | the skill leaves an unrelated task alone | 1 |
-| `trigger` | `load` | a prompt loads the skill | 3 |
-| `trigger` | `skip` | a prompt does not load the skill | 3 |
-
-Every trigger case also has a `wording`, which says how its prompt relates to the skill's description:
-
-- with `load`, `matched` uses the description's words and `oblique` avoids them; at least one case is `oblique`;
-- with `skip`, `unrelated` is about something else and `near-miss` is close to the skill's subject but outside it; at least one case is `near-miss`.
-
-Content and control cases have *graders*: rules in `cech.toml` that pass or fail a run by its reply or its files.
-Trigger cases have none; the check's *load detector* looks in the run for the skill loading.
-A *recording* is a saved run of the case's prompt, made as [Make the recordings](#make-the-recordings) describes.
-Each case lists, for each harness, `claude-code` and `codex`, at least one recording that must pass under `pass` and one that must fail under `fail`.
-
-### An example case
-
+Each case is a folder with a name unique in the marketplace, holding the prompt to run in `prompt.md` and how to judge the run in `cech.toml`.
 Say `acme-commits` adds a `Change-Kind` trailer to commit messages.
-Its content case `evals/writing/acme-commits/acme-commits-trailer/` has this `prompt.md`:
+Its case `evals/writing/acme-commits/acme-commits-trailer/` has this `prompt.md`:
 
 ```text
 Write a commit message for my staged change, and reply with the message only.
@@ -113,6 +93,25 @@ fail = ["no-trailer"]
 pass = ["adds-trailer"]
 fail = ["no-trailer"]
 ```
+
+A case's `family` and `expect` say what it checks; a plugin needs at least eight cases:
+
+| `family` | `expect` | Checks that | At least |
+| --- | --- | --- | --- |
+| `content` | `better` | the skill makes a reply follow one of its rules, the case's `claim` | 1 |
+| `control` | `same` | the skill leaves an unrelated task alone | 1 |
+| `trigger` | `load` | a prompt loads the skill | 3 |
+| `trigger` | `skip` | a prompt does not load the skill | 3 |
+
+Every trigger case also has a `wording`, which says how its prompt relates to the skill's description:
+
+- with `load`, `matched` uses the description's words and `oblique` avoids them; at least one case is `oblique`;
+- with `skip`, `unrelated` is about something else and `near-miss` is close to the skill's subject but outside it; at least one case is `near-miss`.
+
+Content and control cases have *graders*: rules in `cech.toml` that pass or fail a run by its reply or its files.
+Trigger cases have none; the check's *load detector* looks in the run for the skill loading.
+A *recording* is a saved run of the case's prompt, made as [Make the recordings](#make-the-recordings) describes.
+Each case lists, for each harness, `claude-code` and `codex`, at least one recording that must pass under `pass` and one that must fail under `fail`.
 
 [Graders](../reference/evals.md#graders) lists the other grader types, such as one that checks a file exists.
 
