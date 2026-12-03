@@ -2,10 +2,10 @@
 
 **Problem:** you need to know that your skill does what it claims on both harnesses, Claude Code and Codex, and still does after you change it.
 
-**Solution:** in the marketplace's `evals/` folder, write cases that test the skill: each a prompt, and a rule that judges an agent's run of it.
+**Solution:** in the marketplace's `evals/` folder, write cases that test the skill: each a prompt, and a check that judges an agent's run of it.
 For each case, save at least one real run that must pass and one that must fail, on each harness.
-`cech eval --check` then confirms that each case is complete and that its rule gives every saved run the verdict it is listed under.
-It runs no agent: the runs that must pass show what the skill does, and the runs that must fail show that the rule can tell.
+`cech eval --check` then confirms that each case is complete and that its check gives every saved run the verdict it is listed under.
+It runs no agent: the runs that must pass show what the skill does, and the runs that must fail show that the check can tell.
 
 ## What to prepare
 
@@ -72,7 +72,7 @@ Its case `evals/writing/acme-commits/acme-commits-trailer/` has this `prompt.md`
 Write a commit message for my staged change, and reply with the message only.
 ```
 
-and this `cech.toml`, whose grader reads the reply:
+and this `cech.toml`, whose `claim` says what the case tests, in one line, and whose grader reads the reply:
 
 ```toml
 family = "content"
@@ -108,7 +108,7 @@ An easy prompt is plain to judge, and a hard one tests whether the skill's descr
 - with `load`, an easy prompt uses the words of the skill's description, and a hard one avoids them, as a user who words a request their own way would;
 - with `skip`, an easy prompt is about something else, and a hard one is a near miss: close to the skill's subject but outside it, where the skill must stay out.
 
-Content and control cases have *graders*: rules in `cech.toml` that pass or fail a run by its reply or its files.
+Content and control cases have *graders*: checks in `cech.toml` that grade a run, pass or fail, by its reply or its files, as eval tools call them.
 Trigger cases have none; the check's *load detector* looks in the run for the skill loading.
 A *recording* is a saved run of the case's prompt, made as [Make the recordings](#make-the-recordings) describes.
 Each case lists, for each harness, `claude-code` and `codex`, at least one recording that must pass under `pass` and one that must fail under `fail`.
@@ -117,7 +117,7 @@ Each case lists, for each harness, `claude-code` and `codex`, at least one recor
 
 ## Make the recordings
 
-No CECH command records a run, so you make each recording by hand:
+You make each recording by hand: you run the case's prompt yourself, and save what the harness prints.
 
 1. Copy `project/` to a scratch folder, and commit it there in a new git repository: `git init`, `git add -A`, `git commit`.
    If the case has a `project.staged/`, or else the plugin has one, copy it over the folder and run `git add -A`, so the run starts with that change staged.
