@@ -1,7 +1,9 @@
 # Validate a marketplace offline
 
+Implemented 2026-12-03; not maintained: the code and its tests are current.
+
 Check each plugin against CECH's layout, dependency, portability and Agent Skills rules before it merges ([issue 9](https://github.com/TrialAndTemper/cech/issues/9)).
-The rules are on the [CLI reference page](../../docs/reference/cli.md#cech-validate), edited with the code; the criteria below name their tests.
+The rules are on the [CLI reference page](../../../docs/reference/cli.md#cech-validate), edited with the code; the criteria below name their tests.
 Unit tests are in `cli/internal/app/validate_test.go` unless a line names another file.
 
 ## Acceptance criteria
