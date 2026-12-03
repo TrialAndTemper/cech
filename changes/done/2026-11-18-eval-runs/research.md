@@ -281,7 +281,7 @@ The drop bar, comparing a case with the latest final release, at two thresholds:
 
 - At 15 points a real 10-point drop often passes; at 10 points it ends with no result, which a person must then accept before a release.
 - Anthropic's skill-creator, read on 2026-11-27 (`scripts/run_eval.py`), runs each trigger query 3 times and counts it right when the skill loads in at least half of them, or, for a query that should not load it, in fewer than half; it sets no target pass rate for content.
-- On Codex, the test plugin's obliquely worded trigger case loaded in 15 of 25 runs, so its three load cases pooled about 87%, below a load bar of 90%.
+- On Codex, the test plugin's hard load case, which avoids the description's words, loaded in 15 of 25 runs, so its three load cases pooled about 87%, below a load bar of 90%.
 
 ## Graders for files a skill writes
 
@@ -417,7 +417,7 @@ Where a later decision replaces part of an earlier one, both say so.
 28. Which bars and threshold, after [Choosing the bars](#choosing-the-bars)?
     Decided on 2026-11-27:
     - a content pass rate above 80%, since a skill users rely on should hold most of the time, and the cheapest model still has room for its misses ([spec](spec.md) criterion 5);
-    - routed loads above 70%, kept, since the oblique case is meant to be hard and pooling lets it pull the rate down (criterion 6);
+    - routed loads above 70%, kept, since a hard load case is meant to miss at times and pooling lets it pull the rate down (criterion 6);
     - wrong loads below 10%, the skip bar, since one in ten is already noticeable (criterion 6);
     - a threshold of 10 points, measured against the latest final release, not the best release so far, since the content bar already sets a floor and the best of noisy results tends to be a lucky one (criteria 7 and 8).
 
