@@ -21,7 +21,7 @@ Only `spec.md` or `specs/` has a fixed name; add other files and subfolders as t
 
 A change needs a folder when it adds or alters a rule that users, scripts or later changes rely on, such as a key, a flag, an exit status or a message.
 
-- If a page in `docs/reference/` describes that behaviour, the change edits the page, and the edit is its spec.
+- If a page in `docs/reference/` describes that behaviour, the change edits the page, and the edit is its spec; it also edits any guide in `docs/guides/` that describes it.
   The folder's spec then lists the criteria with their tests and points to the page for the rule itself.
 - Any other rule, such as how a gate behaves or what a command not yet built must do, is written in full in the folder's spec.
 

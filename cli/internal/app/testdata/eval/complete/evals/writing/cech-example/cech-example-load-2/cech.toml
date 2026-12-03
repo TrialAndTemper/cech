@@ -1,6 +1,6 @@
 family = "trigger"
 expect = "load"
-wording = "matched"
+difficulty = "easy"
 
 [recordings.claude-code]
 pass = ["loaded"]
