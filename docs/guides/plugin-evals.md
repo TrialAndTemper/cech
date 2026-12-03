@@ -94,19 +94,19 @@ pass = ["adds-trailer"]
 fail = ["no-trailer"]
 ```
 
-A case's `family` and `expect` say what it checks; a plugin needs at least eight cases:
+A case's `family` and `expect` say what it checks, and a trigger case's `difficulty` says how hard its prompt is to judge; a plugin needs at least eight cases:
 
-| `family` | `expect` | Checks that | At least |
-| --- | --- | --- | --- |
-| `content` | `better` | the skill makes a reply follow one of its rules, the case's `claim` | 1 |
-| `control` | `same` | the skill leaves an unrelated task alone | 1 |
-| `trigger` | `load` | a prompt loads the skill | 3 |
-| `trigger` | `skip` | a prompt does not load the skill | 3 |
+| `family` | `expect` | `difficulty` | Checks that | At least |
+| --- | --- | --- | --- | --- |
+| `content` | `better` | none | the skill makes a reply follow one of its rules, the case's `claim` | 1 |
+| `control` | `same` | none | the skill leaves an unrelated task alone | 1 |
+| `trigger` | `load` | `easy` or `hard` | a prompt loads the skill | 3, one `hard` |
+| `trigger` | `skip` | `easy` or `hard` | a prompt does not load the skill | 3, one `hard` |
 
-Every trigger case also has a `wording`, which says how its prompt relates to the skill's description:
+An easy prompt is plain to judge, and a hard one tests whether the skill's description is precise:
 
-- with `load`, `matched` uses the description's words and `oblique` avoids them; at least one case is `oblique`;
-- with `skip`, `unrelated` is about something else and `near-miss` is close to the skill's subject but outside it; at least one case is `near-miss`.
+- with `load`, an easy prompt uses the words of the skill's description, and a hard one avoids them, as a user who words a request their own way would;
+- with `skip`, an easy prompt is about something else, and a hard one is a near miss: close to the skill's subject but outside it, where the skill must stay out.
 
 Content and control cases have *graders*: rules in `cech.toml` that pass or fail a run by its reply or its files.
 Trigger cases have none; the check's *load detector* looks in the run for the skill loading.
@@ -182,7 +182,7 @@ Run the check after every change to the plugin or its evals, and also:
 
 - **A rule in the skill:** add or update the content case that tests it, and record new runs where the old ones no longer show what the skill does.
 - **A case's prompt, `project/` or `project.staged/`:** record the affected runs again; the check cannot tell that a recording came from an older prompt or project.
-- **The skill's description:** check that each trigger prompt still uses, or avoids, the description's words as its `wording` says, and record the trigger runs again on both harnesses: the description decides whether a prompt loads the skill, and Codex's load detector also looks for its first line.
+- **The skill's description:** check that each trigger case's `difficulty` still holds against the new words, and record the trigger runs again on both harnesses: the description decides whether a prompt loads the skill, and Codex's load detector also looks for its first line.
 - **A grader:** the check grades every recording again, so a grader that now gives the wrong verdict shows up as a finding; a grader that starts reading files also needs a `workspace/` in each recording.
 - **The plugin's category:** move its eval folder to the new category too.
 - **The plugin's name:** rename its eval folder, update `routing.md`, and record the trigger runs again, since both load detectors look for the skill's name.
