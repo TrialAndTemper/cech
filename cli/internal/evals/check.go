@@ -59,11 +59,10 @@ var expects = map[string][]string{
 	"trigger": {"load", "skip"},
 }
 
-// The wordings of a trigger case's prompt, by what it expects.
-var wordings = map[string][]string{
-	"load": {"matched", "oblique"},
-	"skip": {"unrelated", "near-miss"},
-}
+// The difficulties of a trigger case's prompt: easy is a prompt that
+// uses the description's words or has nothing to do with the skill,
+// hard one that avoids those words or comes close to the skill.
+var difficulties = []string{"easy", "hard"}
 
 // recordingLists are the recordings of one harness that must pass and
 // fail.
@@ -76,7 +75,7 @@ type recordingLists struct {
 type caseMeta struct {
 	Family     string                    `toml:"family"`
 	Expect     string                    `toml:"expect"`
-	Wording    *string                   `toml:"wording"`
+	Difficulty *string                   `toml:"difficulty"`
 	Critical   *bool                     `toml:"critical"`
 	Claim      *string                   `toml:"claim"`
 	Recordings map[string]recordingLists `toml:"recordings"`
@@ -433,8 +432,8 @@ func (c *checker) checkCase(p marketplace.Plugin, dir string) error {
 		c.families[p.Name] = map[string]int{}
 	}
 	c.families[p.Name][meta.Family+"/"+meta.Expect]++
-	if meta.Wording != nil {
-		c.families[p.Name][meta.Expect+"/"+*meta.Wording]++
+	if meta.Difficulty != nil {
+		c.families[p.Name][meta.Expect+"/"+*meta.Difficulty]++
 	}
 	return c.checkRecordings(p, dir, meta, graders, gradable)
 }
@@ -597,15 +596,14 @@ func (c *checker) readMeta(dir string) (*caseMeta, error) {
 		ok = meta.Family != "trigger"
 	}
 	if meta.Family == "trigger" {
-		allowed := wordings[meta.Expect]
 		switch {
-		case meta.Wording == nil:
-			c.bad(file, "wording is missing; a trigger case says how its prompt is worded")
-		case allowed != nil && !slices.Contains(allowed, *meta.Wording):
-			c.bad(file, "wording %q is not one of %s for expect = %q", *meta.Wording, strings.Join(allowed, ", "), meta.Expect)
+		case meta.Difficulty == nil:
+			c.bad(file, "difficulty is missing; a trigger case says whether its prompt is easy or hard")
+		case !slices.Contains(difficulties, *meta.Difficulty):
+			c.bad(file, "difficulty %q is not one of %s", *meta.Difficulty, strings.Join(difficulties, ", "))
 		}
-	} else if meta.Wording != nil {
-		c.bad(file, "wording is for trigger cases only")
+	} else if meta.Difficulty != nil {
+		c.bad(file, "difficulty is for trigger cases only")
 	}
 	for _, h := range harnesses {
 		if _, has := meta.Recordings[h]; !has {
@@ -772,8 +770,8 @@ func (c *checker) minimums(p marketplace.Plugin) {
 		{"control/same", "control case", 1},
 		{"trigger/load", `trigger cases with expect = "load"`, 3},
 		{"trigger/skip", `trigger cases with expect = "skip"`, 3},
-		{"load/oblique", `trigger case with expect = "load" and wording = "oblique"`, 1},
-		{"skip/near-miss", `trigger case with expect = "skip" and wording = "near-miss"`, 1},
+		{"load/hard", `trigger case with expect = "load" and difficulty = "hard"`, 1},
+		{"skip/hard", `trigger case with expect = "skip" and difficulty = "hard"`, 1},
 	} {
 		if have[need.key] < need.n {
 			c.bad(dir, "has %d of the %d %s each plugin needs", have[need.key], need.n, need.what)

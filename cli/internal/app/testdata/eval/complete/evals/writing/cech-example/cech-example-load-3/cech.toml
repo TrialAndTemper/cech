@@ -1,6 +1,6 @@
 family = "trigger"
 expect = "load"
-wording = "oblique"
+difficulty = "hard"
 
 [recordings.claude-code]
 pass = ["loaded"]
