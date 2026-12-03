@@ -43,7 +43,7 @@ A case folder holds `prompt.md`, `cech.toml` and `recordings/`, and may hold a `
 | --- | --- | --- | --- |
 | `family` | all | yes | `content`, `control` or `trigger` |
 | `expect` | all | yes | content `better`; control `same`; trigger `load` or `skip` |
-| `wording` | trigger | yes | with `load`, `matched` or `oblique` (avoiding the description's words); with `skip`, `unrelated` or `near-miss` (close to the skill's subject but outside it) |
+| `difficulty` | trigger | yes | `easy` or `hard`: with `load`, a hard prompt avoids the description's words; with `skip`, a hard prompt is close to the skill's subject but outside it |
 | `critical` | content | no | boolean, default false; checked, but used only by the runner |
 | `claim` | content | yes | the skill rule the case tests, one line |
 | `graders` | content, control | yes | an array of tables, `[[graders]]`, at least one; see below |
@@ -51,7 +51,7 @@ A case folder holds `prompt.md`, `cech.toml` and `recordings/`, and may hold a `
 | `recordings.<harness>.fail` | all | yes | names of recordings that must fail, at least one |
 
 `recordings` has a table for each harness, `claude-code` and `codex`, and a key outside its families is a finding.
-Each plugin has at least one content case, one control case, three trigger cases that expect `load`, one of them `oblique`, and three that expect `skip`, one of them `near-miss`.
+Each plugin has at least one content case, one control case, three trigger cases that expect `load`, one of them `hard`, and three that expect `skip`, one of them `hard`.
 
 ### Graders
 

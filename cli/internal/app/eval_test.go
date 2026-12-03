@@ -18,15 +18,15 @@ import (
 var evalFixture = filepath.Join("testdata", "eval", "complete")
 
 const (
-	evalPlugin  = "evals/writing/cech-example/"
-	evalProject = evalPlugin + "project/"
-	evalRouting = evalPlugin + "routing.md"
-	evalTrailer = evalPlugin + "cech-example-trailer/"
-	evalControl = evalPlugin + "cech-example-control/"
-	evalLoad    = evalPlugin + "cech-example-load-1/"
-	evalOblique = evalPlugin + "cech-example-load-3/"
-	evalSkip    = evalPlugin + "cech-example-skip-1/"
-	evalNear    = evalPlugin + "cech-example-skip-3/"
+	evalPlugin   = "evals/writing/cech-example/"
+	evalProject  = evalPlugin + "project/"
+	evalRouting  = evalPlugin + "routing.md"
+	evalTrailer  = evalPlugin + "cech-example-trailer/"
+	evalControl  = evalPlugin + "cech-example-control/"
+	evalLoad     = evalPlugin + "cech-example-load-1/"
+	evalHardLoad = evalPlugin + "cech-example-load-3/"
+	evalSkip     = evalPlugin + "cech-example-skip-1/"
+	evalHardSkip = evalPlugin + "cech-example-skip-3/"
 
 	// The recordings of each harness, under a case folder.
 	claudeRecs = "recordings/claude-code/"
@@ -443,17 +443,17 @@ func TestEvalCheckFindings(t *testing.T) {
 		{"claim on two lines", replaceIn(trailerToml, `claim = "A commit`, `claim = "A\ncommit`), trailerToml, "claim is not one line"},
 		{"critical on a control", replaceIn(controlToml, "expect = \"same\"\n", "expect = \"same\"\ncritical = true\n"), controlToml, "critical is for content cases only"},
 		{"unknown family", replaceIn(controlToml, `family = "control"`, `family = "other"`), controlToml, `family "other"`},
-		{"trigger without a wording", replaceIn(loadToml, "wording = \"matched\"\n", ""), loadToml, "wording is missing"},
-		{"wording not for the expect", replaceIn(loadToml, `wording = "matched"`, `wording = "near-miss"`), loadToml, `wording "near-miss"`},
-		{"wording on a control", replaceIn(controlToml, "expect = \"same\"\n", "expect = \"same\"\nwording = \"matched\"\n"), controlToml, "wording is for trigger cases only"},
+		{"trigger without a difficulty", replaceIn(loadToml, "difficulty = \"easy\"\n", ""), loadToml, "difficulty is missing"},
+		{"unknown difficulty", replaceIn(loadToml, `difficulty = "easy"`, `difficulty = "near-miss"`), loadToml, `difficulty "near-miss"`},
+		{"difficulty on a control", replaceIn(controlToml, "expect = \"same\"\n", "expect = \"same\"\ndifficulty = \"easy\"\n"), controlToml, "difficulty is for trigger cases only"},
 		{"no family", replaceIn(controlToml, "family = \"control\"\n", ""), controlToml, "family is missing"},
 		{"no expect", replaceIn(controlToml, "expect = \"same\"\n", ""), controlToml, `expect "" is not one of`},
 		{"critical not a boolean", replaceIn(trailerToml, "critical = true", `critical = "yes"`), trailerToml, `"critical"`},
 		{"empty claim", replaceIn(trailerToml, `claim = "A commit message ends with a Change-Kind trailer that matches the change."`, `claim = ""`), trailerToml, "claim is not one line"},
 		{"too few load cases", removeAll(evalLoad), evalPlugin[:len(evalPlugin)-1], `2 of the 3 trigger cases with expect = "load"`},
 		{"too few skip cases", removeAll(evalSkip), evalPlugin[:len(evalPlugin)-1], `2 of the 3 trigger cases with expect = "skip"`},
-		{"no oblique prompt", replaceIn(evalOblique+"cech.toml", `"oblique"`, `"matched"`), evalPlugin[:len(evalPlugin)-1], `wording = "oblique"`},
-		{"no near miss", replaceIn(evalNear+"cech.toml", `"near-miss"`, `"unrelated"`), evalPlugin[:len(evalPlugin)-1], `wording = "near-miss"`},
+		{"no hard load prompt", replaceIn(evalHardLoad+"cech.toml", `"hard"`, `"easy"`), evalPlugin[:len(evalPlugin)-1], `expect = "load" and difficulty = "hard"`},
+		{"no hard skip prompt", replaceIn(evalHardSkip+"cech.toml", `"hard"`, `"easy"`), evalPlugin[:len(evalPlugin)-1], `expect = "skip" and difficulty = "hard"`},
 		{"no control case", removeAll(evalControl), evalPlugin[:len(evalPlugin)-1], "0 of the 1 control case"},
 		{"plugin without evals", removeAll("evals"), "evals/writing/cech-example", "0 of the 1 content case"},
 		// Rules 20 to 22: recordings.

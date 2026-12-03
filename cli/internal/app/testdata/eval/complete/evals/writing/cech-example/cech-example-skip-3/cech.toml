@@ -1,6 +1,6 @@
 family = "trigger"
 expect = "skip"
-wording = "near-miss"
+difficulty = "hard"
 
 [recordings.claude-code]
 pass = ["not-loaded"]
