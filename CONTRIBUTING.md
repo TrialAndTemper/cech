@@ -12,7 +12,7 @@ A change that fits the accepted ADRs needs no new one.
 A new or reversed decision, or a change that adds repo-wide machinery such as a command, a hook or a file format, needs a new ADR or a change to an accepted one ([ADR 1](docs/adr/0001-record-architecture-decisions.md)).
 An ADR holds no detail such as keys, flags and messages: a change to such detail edits its reference page, or has a spec in `changes/`, with a test for each rule, as [changes/README.md](changes/README.md) explains.
 For a larger change, open an issue first so we can agree on the approach.
-Ask questions in [Discussions](https://github.com/TrialAndTemper/cech/discussions); issues are for bugs and proposals.
+Ask questions and share ideas in [Discussions](https://github.com/TrialAndTemper/cech/discussions); issues are for bugs and proposals.
 
 By contributing you agree that your work is licensed under the licence of the files it adds or changes: MIT unless a file or folder says otherwise ([ADR 3](docs/adr/0003-licence-and-contributions.md)).
 Text copied or adapted from another project needs a licence that [ADR 3](docs/adr/0003-licence-and-contributions.md) item 4 accepts (permissive, not copyleft), and so does a Go module the CLI builds in.
@@ -202,6 +202,12 @@ A maintainer then gives it one status label at a time, replacing the last:
 | `backlog` | Accepted, but not ready to start |
 | `todo` | Ready: someone could start without more questions |
 | `in progress` | Someone owns it and is working on it |
+
+A new plugin is proposed with the Plugin form, which proposes its skill too ([ADR 11](docs/adr/0011-one-plugin-one-skill.md)).
+The form asks for a decided design: the skill's rules, the prompts that should and should not load it, and the options rejected; several answers become the plugin's eval cases ([ADR 25](docs/adr/0025-evals.md)).
+Maintainers challenge the design in the issue's comments, and the person who filed it answers there or edits the issue.
+A design not yet decided starts in the Ideas category of [Discussions](https://github.com/TrialAndTemper/cech/discussions/categories/ideas).
+An accepted proposal moves to `todo` only once it names an owner with write access, or the maintainers agree to own the plugin ([ADR 13](docs/adr/0013-attribution.md)); until then it stays in `backlog`, where a maintainer may add `help wanted`.
 
 When an issue is finished, a maintainer removes its status label.
 The pull request that finishes an issue closes it when it merges ([Pull requests](#pull-requests)); a maintainer closes by hand any other issue, such as a settings change, with GitHub's reason (completed, not planned or duplicate) and a comment saying what was done or which issue it duplicates.

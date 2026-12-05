@@ -40,6 +40,7 @@ description = "Authors, sign-offs, co-authors, credited people and contact addre
 regexTarget = "match"
 regexes = [
   '''(?i)^michal\.b\.bozek@gmail\.com$''',
+  '''(?i)^jan\.mogielski@protonmail\.com$''',
   '''(?i)^noreply@anthropic\.com$''',
   '''(?i)^noreply@openai\.com$''',
 ]
