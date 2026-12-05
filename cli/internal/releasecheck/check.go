@@ -1,11 +1,13 @@
 package releasecheck
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/TrialAndTemper/cech/cli/internal/evals"
 	"github.com/TrialAndTemper/cech/cli/internal/evalstats"
 )
 
@@ -21,16 +23,11 @@ type Outcome struct {
 	Abort error
 	// Loaded is what the run's harness loaded, and Installed the plugins
 	// its arm installed, which the baseline of criterion 12 judges.
-	Loaded    Loaded
+	Loaded    evals.Loaded
 	Installed []string
 	// Failed are the graders the run failed, for a content or control
 	// case (criterion 27).
 	Failed []string
-}
-
-// Loaded is what a run's harness loaded (criterion 12).
-type Loaded struct {
-	Plugins, Skills, MCPServers []string
 }
 
 // Executor makes the n-th run of arm, counting from 1, or reuses one that
@@ -107,7 +104,7 @@ func (r Result) Passed() bool {
 // record is one run with a result.
 type record struct {
 	pass      bool
-	loaded    Loaded
+	loaded    evals.Loaded
 	installed []string
 	failed    []string
 }
@@ -136,8 +133,8 @@ func (c counted) outcomes() []bool {
 
 // baseline is everything the runs without the plugin loaded (criterion
 // 12).
-func baseline(arms []Arm, states map[Arm]*armState) Loaded {
-	var b Loaded
+func baseline(arms []Arm, states map[Arm]*armState) evals.Loaded {
+	var b evals.Loaded
 	for _, a := range arms {
 		if a.Name != ArmWithout {
 			continue
@@ -153,7 +150,7 @@ func baseline(arms []Arm, states map[Arm]*armState) Loaded {
 
 // outside reports whether r loaded anything that is neither in the
 // baseline nor its own arm's plugins, theirs being named after them.
-func (r record) outside(base Loaded) bool {
+func (r record) outside(base evals.Loaded) bool {
 	own := func(name string) bool {
 		return slices.ContainsFunc(r.installed, func(p string) bool {
 			return name == p || strings.HasPrefix(name, p+":") || strings.HasPrefix(name, "plugin:"+p+":")
@@ -201,21 +198,14 @@ func Check(ctx context.Context, harness string, cases []Case, cfg Config, run Ex
 	states := map[Arm]*armState{}
 	graders := map[Arm][]string{}
 	var arms []Arm
-	var bars []BarSpec
-	var plugins []string
 	for _, c := range cases {
 		for _, a := range c.Arms(harness) {
 			arms = append(arms, a)
 			states[a] = &armState{target: step}
 			graders[a] = c.Graders
 		}
-		if !slices.Contains(plugins, c.Plugin) {
-			plugins = append(plugins, c.Plugin)
-		}
 	}
-	for _, p := range plugins {
-		bars = append(bars, Bars(harness, p, cases)...)
-	}
+	bars := Bars(harness, cases)
 	verdicts := make([]evalstats.Verdict, len(bars))
 	intervals := make([]evalstats.Interval, len(bars))
 	noResult := map[string]bool{} // plugin/case
@@ -276,8 +266,7 @@ func Check(ctx context.Context, harness string, cases []Case, cfg Config, run Ex
 			}
 		}
 		budgetLeft := cfg.Budget - res.Runs
-		var unclear []evalstats.Bar
-		var unclearIdx []int
+		var unclear []pending
 		// Each round reads every bar again, since the baseline of
 		// criterion 12 can move runs in or out of the counts; a bar that
 		// turns unclear grows again.
@@ -300,19 +289,17 @@ func Check(ctx context.Context, harness string, cases []Case, cfg Config, run Ex
 			atCap := slices.ContainsFunc(b.Reads, func(a Arm) bool { return states[a].made >= cfg.Stats.Cap })
 			verdicts[i] = evalstats.Settle(verdicts[i], atCap, budgetLeft <= 0)
 			if verdicts[i] == evalstats.Unclear {
-				var runs []int
-				for _, a := range b.Reads {
-					runs = append(runs, states[a].made)
-				}
-				unclear = append(unclear, evalstats.Bar{Name: b.Kind, Case: b.Plugin + "/" + b.Case, Verdict: evalstats.Unclear, Runs: runs})
-				unclearIdx = append(unclearIdx, i)
+				unclear = append(unclear, pending{i, fewestRuns(b, states)})
 			}
 		}
 		// While the budget lasts, the next runs go to the unclear bars in
 		// the order of criterion 2.
-		for len(unclear) > 0 && budgetLeft > 0 {
-			k := evalstats.Next(unclear)
-			for _, a := range bars[unclearIdx[k]].Reads {
+		sortPending(unclear, bars)
+		for _, p := range unclear {
+			if budgetLeft <= 0 {
+				break
+			}
+			for _, a := range bars[p.bar].Reads {
 				// An arm two bars read grows once a round.
 				st := states[a]
 				if st.target == st.made && st.target < cfg.Stats.Cap {
@@ -321,8 +308,6 @@ func Check(ctx context.Context, harness string, cases []Case, cfg Config, run Ex
 					budgetLeft -= add
 				}
 			}
-			unclear = slices.Delete(unclear, k, k+1)
-			unclearIdx = slices.Delete(unclearIdx, k, k+1)
 		}
 	}
 	if cfg.Budget-res.Runs <= 0 {
@@ -383,6 +368,31 @@ func Check(ctx context.Context, harness string, cases []Case, cfg Config, run Ex
 		return strings.Compare(a.Message, b.Message)
 	})
 	return res
+}
+
+// pending is an unclear bar, by its index in the check's bars, with the
+// fewest runs any arm it reads has made.
+type pending struct {
+	bar, fewest int
+}
+
+// fewestRuns is the fewest runs any arm b reads has made.
+func fewestRuns(b BarSpec, states map[Arm]*armState) int {
+	fewest := states[b.Reads[0]].made
+	for _, a := range b.Reads {
+		fewest = min(fewest, states[a].made)
+	}
+	return fewest
+}
+
+// sortPending sorts unclear bars in the order they get runs (criterion
+// 2): the fewest runs first, then by plugin and case, so a plugin's bars
+// over its trigger cases, whose case is "", go before its other bars.
+func sortPending(ps []pending, bars []BarSpec) {
+	slices.SortStableFunc(ps, func(a, b pending) int {
+		return cmp.Or(cmp.Compare(a.fewest, b.fewest),
+			cmp.Compare(bars[a.bar].Plugin, bars[b.bar].Plugin), cmp.Compare(bars[a.bar].Case, bars[b.bar].Case))
+	})
 }
 
 type job struct {

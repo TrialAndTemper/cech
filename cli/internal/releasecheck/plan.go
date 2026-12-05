@@ -6,6 +6,7 @@ package releasecheck
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/TrialAndTemper/cech/cli/internal/evalstats"
 )
@@ -74,9 +75,29 @@ type BarSpec struct {
 	Reads []Arm
 }
 
-// Bars are the bars of the cases of one plugin on one harness
-// (criteria 5 to 8).
-func Bars(harness, plugin string, cases []Case) []BarSpec {
+// Plugins are the plugins of cases, in the order they first come.
+func Plugins(cases []Case) []string {
+	var out []string
+	for _, c := range cases {
+		if !slices.Contains(out, c.Plugin) {
+			out = append(out, c.Plugin)
+		}
+	}
+	return out
+}
+
+// Bars are the bars of cases on one harness, plugin by plugin in the
+// order of Plugins (criteria 5 to 8).
+func Bars(harness string, cases []Case) []BarSpec {
+	var bars []BarSpec
+	for _, p := range Plugins(cases) {
+		bars = append(bars, pluginBars(harness, p, cases)...)
+	}
+	return bars
+}
+
+// pluginBars are the bars of the cases of one plugin.
+func pluginBars(harness, plugin string, cases []Case) []BarSpec {
 	var bars []BarSpec
 	var load, skip []Arm
 	for _, c := range cases {
