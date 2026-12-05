@@ -138,6 +138,9 @@ For a recording that must fail, use a run that gets the case wrong, or edit a co
 - in a control case, a reply a grader fails, such as one the skill changed;
 - in a trigger case, a run that loads the skill when the case expects `skip`, or does not when it expects `load`.
 
+Once the cases pass the check, the [release check](release-check.md) makes runs in the same form: each run under `evals/results/<commit>/` that did not error, whose `run.json` has no `error`, holds a recording, written with the placeholder paths.
+To record a case again after a change, copy the run's `trace.jsonl`, and any `workspace/` and `created.txt`, to `recordings/<harness>/<recording>/`, and list it under `pass` or `fail`, such as, in a content case, a `with` run under `pass` and a `without` run under `fail`; the check then says if the run gets the other verdict.
+
 ## Run the check
 
 In the CECH repository:

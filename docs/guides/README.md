@@ -9,6 +9,7 @@ A change to behaviour that a guide describes updates the guide in the same commi
 ## Pages
 
 - [Write a plugin's evals](plugin-evals.md): the fixture project, routing rows, cases and recordings that show a skill works on both harnesses, and the check that runs on them.
+- [Run the release check](release-check.md): the runs with a real model that show each new or changed skill works on both harnesses before a release, and the report they give.
 
 ## Writing a guide
 
