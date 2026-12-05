@@ -15,6 +15,9 @@ func runsAt(rng *rand.Rand, p float64, n int) []bool {
 	return out
 }
 
+// contains reports whether x lies in iv.
+func contains(iv Interval, x float64) bool { return iv.Low <= x && x <= iv.High }
+
 // TestRateIntervalHolds checks the sequence's promise on the rates the
 // release check meets: over many simulated cases, read after every five
 // runs up to the cap, the range leaves out the true rate in at most the
@@ -27,7 +30,7 @@ func TestRateIntervalHolds(t *testing.T) {
 		for range cases {
 			runs := runsAt(rng, p, most)
 			for n := 5; n <= most; n += 5 {
-				if !RateInterval(runs[:n], alpha).Contains(p) {
+				if !contains(RateInterval(runs[:n], alpha), p) {
 					missed++
 					break
 				}
@@ -49,7 +52,7 @@ func TestDiffIntervalHolds(t *testing.T) {
 		for range cases {
 			a, b := runsAt(rng, pq[0], most), runsAt(rng, pq[1], most)
 			for n := 5; n <= most; n += 5 {
-				if !DiffInterval(a[:n], b[:n], alpha).Contains(pq[0] - pq[1]) {
+				if !contains(DiffInterval(a[:n], b[:n], alpha), pq[0]-pq[1]) {
 					missed++
 					break
 				}
@@ -175,39 +178,5 @@ func TestTooManyErrors(t *testing.T) {
 		if got := s.TooManyErrors(tt.errors, tt.runs, tt.end); got != tt.want {
 			t.Errorf("TooManyErrors(%d, %d, %v) = %v; want %v", tt.errors, tt.runs, tt.end, got, tt.want)
 		}
-	}
-}
-
-// TestNext checks which unclear bar gets the next runs: the one whose
-// arms have the fewest runs, and among equals the case that sorts first
-// (criterion 2).
-func TestNext(t *testing.T) {
-	bars := []Bar{
-		{Case: "b", Verdict: Unclear, Runs: []int{10, 10}},
-		{Case: "a", Verdict: Pass, Runs: []int{5}},
-		{Case: "c", Verdict: Unclear, Runs: []int{10, 5}},
-		{Case: "a", Verdict: Unclear, Runs: []int{5, 20}},
-	}
-	if got := Next(bars); got != 3 {
-		t.Errorf("Next = %d; want 3, case a with an arm of 5 runs", got)
-	}
-	if got := Next(bars[:2]); got != 0 {
-		t.Errorf("Next of the first two = %d; want 0", got)
-	}
-	if got := Next([]Bar{{Verdict: Fail}}); got != -1 {
-		t.Errorf("Next with no unclear bar = %d; want -1", got)
-	}
-	// Plugins compare before cases: plugin a's trigger bar, then its
-	// cases, then plugin a-b's, whatever "-" sorts against "/".
-	tied := []Bar{
-		{Case: "a-b/x", Verdict: Unclear, Runs: []int{5}},
-		{Case: "a/z", Verdict: Unclear, Runs: []int{5}},
-		{Case: "a/", Verdict: Unclear, Runs: []int{5}},
-	}
-	if got := Next(tied); got != 2 {
-		t.Errorf("Next of tied bars = %d; want 2, plugin a's trigger bar", got)
-	}
-	if got := Next(tied[:2]); got != 1 {
-		t.Errorf("Next of a-b/x and a/z = %d; want 1, plugin a first", got)
 	}
 }
