@@ -174,21 +174,34 @@ func Scrub(v any) any {
 	return v
 }
 
-// Verdict is how a run was graded: a content or control run passes or
-// not, and a trigger run loaded its skill or not.
+// Verdict is how a run was graded.
 type Verdict struct {
-	Family string
-	Pass   bool
-	// Loaded is set for a trigger run.
-	Loaded bool
+	// Pass is set for a content or control run that passed every grader,
+	// and for a trigger run that loaded its skill.
+	Pass bool
 	// Failed names the graders that failed.
 	Failed []string
 }
 
-// ResultFiles are the files cech eval writes in a run folder of its
-// results beside the recording (docs/reference/evals.md, Run results and
-// reports), which GradeRun takes.
-var ResultFiles = []string{"loaded.json", "run.json", "telemetry.json", "key.json"}
+// The files cech eval writes in a run folder of its results beside the
+// recording (docs/reference/evals.md, Run results and reports).
+const (
+	LoadedJSON    = "loaded.json"
+	RunJSON       = "run.json"
+	TelemetryJSON = "telemetry.json"
+	KeyJSON       = "key.json"
+)
+
+// ResultFiles are those files, which GradeRun takes.
+var ResultFiles = []string{LoadedJSON, RunJSON, TelemetryJSON, KeyJSON}
+
+// Loaded is what a run's harness loaded, and a run folder's loaded.json
+// (eval-runs spec criterion 12).
+type Loaded struct {
+	Plugins    []string `json:"plugins"`
+	Skills     []string `json:"skills"`
+	MCPServers []string `json:"mcp_servers"`
+}
 
 // GradeRun grades the run folder runDir, which holds a recording as the
 // evals reference describes it (trace.jsonl, and workspace/ and
@@ -218,14 +231,14 @@ func GradeRun(fsys fs.FS, skillPath, plugin, caseDir, runDir, harness string) (V
 	if len(finds) > 0 {
 		return Verdict{}, findingsError(finds)
 	}
-	v := Verdict{Family: meta.Family}
+	var v Verdict
 	if meta.Family == "trigger" {
 		src, err := fs.ReadFile(fsys, skillPath)
 		if err != nil {
 			return Verdict{}, err
 		}
 		nameLine, descLine := skillLines(string(src))
-		v.Loaded = r.loads(skillID{plugin: plugin, name: plugin, nameLine: nameLine, descLine: descLine})
+		v.Pass = r.loads(skillID{plugin: plugin, name: plugin, nameLine: nameLine, descLine: descLine})
 		return v, nil
 	}
 	for _, g := range graders {

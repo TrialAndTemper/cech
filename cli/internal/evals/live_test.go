@@ -143,7 +143,7 @@ func TestGradeRun(t *testing.T) {
 				t.Errorf("without COMMIT_MSG: %+v, %v; want file-written failed", v, err)
 			}
 			v, err = GradeRun(runFS(t, h, triggerCase, ""), skill, "cech-example", "evals/writing/cech-example/c", "run", h)
-			if err != nil || !v.Loaded {
+			if err != nil || !v.Pass {
 				t.Errorf("trigger: %+v, %v; want the skill loaded", v, err)
 			}
 		})
