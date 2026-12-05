@@ -1,16 +1,13 @@
 // Package evalstats decides the bars of the release check (ADR 27) from
 // the outcomes of model runs, with confidence sequences that hold however
-// often they are read (eval-runs spec criteria 2 to 8 and 10). Each case is
+// often they are read (eval-runs spec criteria 3 to 8 and 10). Each case is
 // read at the false-alarm rate, with no correction for the number of
 // cases (criterion 4).
 package evalstats
 
 import (
-	"cmp"
 	"fmt"
 	"math"
-	"slices"
-	"strings"
 )
 
 // Verdict is the state of a bar: unclear while more runs could settle it,
@@ -64,9 +61,6 @@ type Settings struct {
 type Interval struct {
 	Low, High float64
 }
-
-// Contains reports whether x lies in the interval.
-func (iv Interval) Contains(x float64) bool { return iv.Low <= x && x <= iv.High }
 
 // sequence is the predictable plug-in empirical-Bernstein confidence
 // sequence for the mean of outcomes in [0, 1] (Waudby-Smith and Ramdas,
@@ -210,47 +204,4 @@ func (s Settings) TooManyErrors(errors, runs int, end bool) bool {
 		return false
 	}
 	return float64(errors) > s.ErrorShare*float64(runs)
-}
-
-// Bar is one bar of one case, or of a plugin's trigger cases, as the
-// report gives it.
-type Bar struct {
-	Name     string
-	Case     string
-	Verdict  Verdict
-	Interval Interval
-	Runs     []int
-}
-
-// Next picks the bar that gets the next runs while the budget lasts: of
-// the unclear bars, the one whose arms have the fewest runs, and among
-// equals the case whose name sorts first (criterion 2). It returns -1
-// when no bar is unclear.
-func Next(bars []Bar) int {
-	best := -1
-	var bestBar Bar
-	for i, b := range bars {
-		if b.Verdict != Unclear {
-			continue
-		}
-		if best < 0 || less(b, bestBar) {
-			best, bestBar = i, b
-		}
-	}
-	return best
-}
-
-func less(a, b Bar) bool {
-	fewest := func(b Bar) int { return slices.Min(append([]int{math.MaxInt}, b.Runs...)) }
-	if c := cmp.Compare(fewest(a), fewest(b)); c != 0 {
-		return c < 0
-	}
-	// Case is plugin/case, or plugin/ for a bar over a plugin's trigger
-	// cases; plugins compare first, so plugin a sorts before plugin a-b.
-	pa, ca, _ := strings.Cut(a.Case, "/")
-	pb, cb, _ := strings.Cut(b.Case, "/")
-	if pa != pb {
-		return pa < pb
-	}
-	return ca < cb
 }
