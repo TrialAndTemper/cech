@@ -117,7 +117,7 @@ A run's folder holds a recording, as [Recordings](#recordings) defines it, and:
 
 - `loaded.json`, the plugins, skills and MCP servers the harness loaded;
 - `run.json`, the run's time in seconds, harness, image ID, model and kind of credential, and why it errored, if it did;
-- `telemetry.json`, only these from the run's telemetry: the tokens, the cost when the harness gives one, the model requests, the highest retry attempt, the skills and plugins seen, and the whole input of the first request of the main loop;
+- `telemetry.json`, only these from the run's telemetry: the tokens, the cost when the harness gives one, and the input tokens of the first request of the main loop, when one was seen;
 - `key.json`, the image ID, model, `cech` version, kind of credential and harness version the run was made with, where a `cech` built with no version, `0.0.0-dev`, adds the SHA-256 of its binary, as `0.0.0-dev+sha256.<hash>`, and for a `latest-release` run the commit of the latest final release, written once it finished; a later `cech eval` on the same commit with the same key reuses the run, or its rerun, instead of making it again.
 
 An interrupt removes the folder of each run it stopped.
