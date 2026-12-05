@@ -1,11 +1,16 @@
 // Package gitenv gives the environment cech runs git in: the user's, less
 // the variables that point git at another repository, which a git hook
 // or git rebase --exec sets, so git always works on the repository in
-// its working folder, and never prompts for credentials.
+// its working folder, and never prompts for credentials; Output runs git
+// in it.
 package gitenv
 
 import (
+	"bytes"
+	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 )
@@ -33,4 +38,20 @@ func Env(extra ...string) []string {
 func locatesRepository(kv string) bool {
 	name, _, _ := strings.Cut(kv, "=")
 	return slices.ContainsFunc(repositoryVars, func(v string) bool { return strings.EqualFold(v, name) })
+}
+
+// Output runs git with args in dir, in the environment of Env, and
+// returns its standard output; its error names the subcommand and holds
+// git's error output.
+func Output(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // Each argument from outside follows -- or cannot start with -.
+	cmd.Dir = dir
+	cmd.Env = Env()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
 }

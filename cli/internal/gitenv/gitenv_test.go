@@ -1,10 +1,27 @@
 package gitenv
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// TestOutput checks that git runs in the environment of Env, so git_DIR
+// cannot point it at another repository, and that its error names the
+// subcommand and gives git's own message.
+func TestOutput(t *testing.T) {
+	repo := t.TempDir()
+	if _, err := Output(t.Context(), repo, "init", "--quiet"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("git_DIR", filepath.Join(repo, ".git"))
+	t.Setenv("LC_ALL", "C")
+	_, err := Output(t.Context(), t.TempDir(), "rev-parse", "--git-dir")
+	if err == nil || !strings.HasPrefix(err.Error(), "git rev-parse: ") || !strings.Contains(err.Error(), "not a git repository") {
+		t.Errorf("err = %v; want git's message after git rev-parse, outside any repository", err)
+	}
+}
 
 // TestEnv checks that the variables a git hook sets to point git at its
 // repository are gone, in any case, and that others stay.
