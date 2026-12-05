@@ -369,20 +369,15 @@ func (e retryableError) Is(target error) bool { return target == errUnreachable 
 
 func retryable(err error) error { return retryableError{err} }
 
-// listen starts the OTLP receiver on a Unix socket in a new folder of the
-// user's cache, which the forwarder of each batch mounts, so no network
-// port of this machine is opened; a socket's path must be short, so it
-// is not in a temporary folder that may be deep. It returns the folder
-// and a function that stops the receiver and removes the folder.
+// listen starts the OTLP receiver on a Unix socket in a new temporary
+// folder, which the forwarder of each batch mounts, so no network port
+// of this machine is opened. A socket's path must be short: on macOS the
+// user's cache folder sits under the home folder, deeper than the
+// temporary one, and with a long home folder its path passes the limit.
+// It returns the folder and a function that stops the receiver and
+// removes the folder.
 func listen(ctx context.Context, sink *otlpsink.Sink) (string, func(), error) {
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return "", nil, err
-	}
-	if merr := os.MkdirAll(filepath.Join(cache, "cech"), 0o700); merr != nil {
-		return "", nil, merr
-	}
-	dir, err := os.MkdirTemp(filepath.Join(cache, "cech"), "otlp-")
+	dir, err := os.MkdirTemp("", "cech-otlp-")
 	if err != nil {
 		return "", nil, err
 	}

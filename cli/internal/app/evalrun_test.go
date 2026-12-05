@@ -494,9 +494,7 @@ esac
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	// The telemetry receiver's socket goes in the user's cache folder; a
-	// short temporary one keeps the test off the real one and the socket's
-	// path under its length limit.
+	// A temporary home and cache keep the test off the real ones.
 	cache, err := os.MkdirTemp("", "c")
 	if err != nil {
 		t.Fatal(err)
