@@ -494,14 +494,6 @@ esac
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	// A temporary home and cache keep the test off the real ones.
-	cache, err := os.MkdirTemp("", "c")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(cache) })
-	t.Setenv("XDG_CACHE_HOME", cache)
-	t.Setenv("HOME", cache)
 	t.Setenv("CECH_EVAL_IMAGE", "img")
 	t.Setenv("CODEX_API_KEY", "not-a-key")
 	code, _, stderr := runIn(t, "eval", "--harness", "codex", "-C", dir)
