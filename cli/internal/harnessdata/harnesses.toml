@@ -426,7 +426,7 @@ verified = { version = "0.171.0", date = 2026-11-29 }
 [claude-code-run-telemetry]
 harness = "claude-code"
 kind = "behaviour"
-summary = "With CLAUDE_CODE_ENABLE_TELEMETRY=1 and an OTLP exporter, Claude Code logs a claude_code.api_request event per model request, with input_tokens, cache_read_tokens, cache_creation_tokens, output_tokens, cost_usd, attempt, event.sequence and query_source. The three input counts add up to the request's whole input, and query_source is sdk for the main loop under -p. cech eval reads a run's tokens, cost and first request of the main loop from these."
+summary = "With CLAUDE_CODE_ENABLE_TELEMETRY=1 and an OTLP exporter, Claude Code logs a claude_code.api_request event per model request, with input_tokens, cache_read_tokens, cache_creation_tokens, output_tokens, cost_usd, event.sequence and query_source. The three input counts add up to the request's whole input, and query_source is sdk for the main loop under -p. cech eval reads a run's tokens, cost and first request of the main loop from these."
 decision = "ADR 27 item 6"
 probe = """
 Run claude -p --output-format stream-json --verbose --model haiku with \

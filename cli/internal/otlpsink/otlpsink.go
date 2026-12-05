@@ -1,14 +1,13 @@
-// Package otlpsink receives the OpenTelemetry logs and metrics that the
-// harnesses export during an eval run, over OTLP/HTTP with protobuf
-// encoding, and keeps only the fields the run results need (eval-runs
-// spec criteria 24 and 25). `cech eval` serves one Sink on the host for a
-// batch, and each model run exports to its own path:
+// Package otlpsink receives the OpenTelemetry logs that the harnesses
+// export during an eval run, over OTLP/HTTP with protobuf encoding, and
+// keeps only the fields the run results need (eval-runs spec criteria 24
+// and 25). `cech eval` serves one Sink on the host for a batch, and each
+// model run exports to its own path:
 //
 //	/<run-id>/v1/logs
-//	/<run-id>/v1/metrics
 //
-// Claude Code appends those signal paths to OTEL_EXPORTER_OTLP_ENDPOINT,
-// and Codex takes each signal's full URL.
+// Claude Code appends that path to OTEL_EXPORTER_OTLP_ENDPOINT, and Codex
+// takes its full URL.
 package otlpsink
 
 import (
@@ -21,14 +20,12 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
-	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -79,21 +76,10 @@ const (
 	codexInput  = "input_token_count"
 	codexCached = "cached_token_count"
 	codexOutput = "output_token_count"
-	// codexSkillInjected is Codex's metric of the skills added to a run,
-	// and codexSkill the attribute that names the skill.
-	codexSkillInjected = "codex.skill.injected"
-	codexSkill         = "skill"
 
-	// attempt is the retry attempt of a request, on both harnesses.
-	attempt = "attempt"
 	// eventName is the attribute that names a log event when the record
 	// leaves its own event name empty.
 	eventName = "event.name"
-	// skillName, pluginName and pluginVersion name what a run loaded, on
-	// Claude Code's events and metrics.
-	skillName     = "skill.name"
-	pluginName    = "plugin.name"
-	pluginVersion = "plugin.version"
 )
 
 // runID is the form of a run's path segment.
@@ -103,44 +89,27 @@ var runID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // nothing, which the runner counts as a run that errors (criterion 24).
 var ErrNoTelemetry = errors.New("no telemetry received")
 
-// Plugin is a plugin a run loaded, with its version where the harness
-// gave one.
-type Plugin struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-}
-
-// Telemetry is what the sink kept of one run's exports; it holds no other
-// field (criterion 24).
+// Telemetry is what the sink kept of one run's exports, and a run
+// folder's telemetry.json; it holds no other field (criterion 24).
 type Telemetry struct {
 	// InputTokens is the input that no cache served, summed over the
 	// run's requests; with CacheReadTokens and CacheCreationTokens it
 	// makes the whole input. Codex counts cached input inside its input
 	// count, so for Codex it is that count less the cached one.
-	InputTokens int64
+	InputTokens int64 `json:"input_tokens"`
 	// OutputTokens is the output summed over the run's requests.
-	OutputTokens int64
+	OutputTokens int64 `json:"output_tokens"`
 	// CacheReadTokens is the input read from the cache.
-	CacheReadTokens int64
+	CacheReadTokens int64 `json:"cache_read_tokens"`
 	// CacheCreationTokens is the input written to the cache; only Claude
 	// Code reports it.
-	CacheCreationTokens int64
-	// CostUSD is the cost in USD, valid when CostReported is set; only
+	CacheCreationTokens int64 `json:"cache_creation_tokens"`
+	// CostUSD is the cost in USD, nil when the run reported none; only
 	// Claude Code reports it.
-	CostUSD      float64
-	CostReported bool
-	// Requests is the number of model requests, counting retries.
-	Requests int
-	// MaxAttempt is the highest retry attempt seen, 0 when none was.
-	MaxAttempt int64
-	// Skills are the names of the skills seen, sorted.
-	Skills []string
-	// Plugins are the plugins seen, sorted by name and version.
-	Plugins []Plugin
+	CostUSD *float64 `json:"cost_usd,omitempty"`
 	// FirstInput is the whole input of the first request of the main
-	// agent loop, valid when FirstInputSeen is set (criterion 25).
-	FirstInput     int64
-	FirstInputSeen bool
+	// agent loop, nil when none was seen (criterion 25).
+	FirstInput *int64 `json:"first_input,omitempty"`
 }
 
 // first is the candidate for a run's first request: the lowest key wins,
@@ -195,8 +164,8 @@ func (f *first) result() (int64, bool) {
 // run is what the sink holds for one run id.
 type run struct {
 	t        Telemetry
-	skills   map[string]bool
-	plugins  map[Plugin]bool
+	cost     float64
+	costSeen bool
 	first    first
 	received int
 	rejected int
@@ -230,19 +199,14 @@ func (s *Sink) Run(id string) (Telemetry, error) {
 		return Telemetry{}, fmt.Errorf("run %q: %w", id, ErrNoTelemetry)
 	}
 	t := r.t
-	t.Skills = make([]string, 0, len(r.skills))
-	for name := range r.skills {
-		t.Skills = append(t.Skills, name)
+	if r.costSeen {
+		// A copy, as a later export may change r.cost.
+		cost := r.cost
+		t.CostUSD = &cost
 	}
-	slices.Sort(t.Skills)
-	t.Plugins = make([]Plugin, 0, len(r.plugins))
-	for p := range r.plugins {
-		t.Plugins = append(t.Plugins, p)
+	if in, ok := r.first.result(); ok {
+		t.FirstInput = &in
 	}
-	slices.SortFunc(t.Plugins, func(a, b Plugin) int {
-		return strings.Compare(a.Name+"\x00"+a.Version, b.Name+"\x00"+b.Version)
-	})
-	t.FirstInput, t.FirstInputSeen = r.first.result()
 	if r.rejected > 0 {
 		return t, fmt.Errorf("run %q: %d of its exports were rejected", id, r.rejected)
 	}
@@ -253,11 +217,11 @@ func (s *Sink) Run(id string) (Telemetry, error) {
 }
 
 // ServeHTTP receives one export: 200 with an empty response message once
-// it is kept, 404 for a path that is not a run's logs or metrics, 405 for
+// it is kept, 404 for a path that is not a run's logs, 405 for
 // a method other than POST, 415 for a body that is not protobuf, 413 for
 // one over MaxBody, and 400 for one that does not decode.
 func (s *Sink) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	id, signal, ok := parsePath(req.URL.Path)
+	id, ok := parsePath(req.URL.Path)
 	if !ok {
 		http.NotFound(w, req)
 		return
@@ -267,7 +231,7 @@ func (s *Sink) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	status, err := s.receive(req, id, signal)
+	status, err := s.receive(req, id)
 	if err != nil {
 		s.reject(id)
 		http.Error(w, err.Error(), status)
@@ -278,22 +242,19 @@ func (s *Sink) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-// parsePath splits /<run-id>/v1/<signal> and reports whether it names a
-// run's logs or metrics.
-func parsePath(path string) (id, signal string, ok bool) {
+// parsePath takes the run id from /<run-id>/v1/logs and reports whether
+// the path names a run's logs.
+func parsePath(path string) (id string, ok bool) {
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
-	if len(parts) != 3 || parts[1] != "v1" || !runID.MatchString(parts[0]) {
-		return "", "", false
+	if len(parts) != 3 || parts[1] != "v1" || parts[2] != "logs" || !runID.MatchString(parts[0]) {
+		return "", false
 	}
-	if parts[2] != "logs" && parts[2] != "metrics" {
-		return "", "", false
-	}
-	return parts[0], parts[2], true
+	return parts[0], true
 }
 
 // receive reads and decodes one export and keeps its fields, returning
 // the status to answer with when it fails.
-func (s *Sink) receive(req *http.Request, id, signal string) (int, error) {
+func (s *Sink) receive(req *http.Request, id string) (int, error) {
 	media, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
 	if err != nil || media != protobufType {
 		return http.StatusUnsupportedMediaType, fmt.Errorf("content type must be %s", protobufType)
@@ -302,23 +263,13 @@ func (s *Sink) receive(req *http.Request, id, signal string) (int, error) {
 	if err != nil {
 		return status, err
 	}
-	// LogsData and MetricsData are the same message on the wire as
-	// ExportLogsServiceRequest and ExportMetricsServiceRequest, without
-	// the collector packages' gRPC code.
-	switch signal {
-	case "logs":
-		var data logspb.LogsData
-		if err := proto.Unmarshal(body, &data); err != nil {
-			return http.StatusBadRequest, fmt.Errorf("decoding logs: %w", err)
-		}
-		s.keep(id, func(r *run) { r.addLogs(&data) })
-	default:
-		var data metricspb.MetricsData
-		if err := proto.Unmarshal(body, &data); err != nil {
-			return http.StatusBadRequest, fmt.Errorf("decoding metrics: %w", err)
-		}
-		s.keep(id, func(r *run) { r.addMetrics(&data) })
+	// LogsData is the same message on the wire as
+	// ExportLogsServiceRequest, without the collector package's gRPC code.
+	var data logspb.LogsData
+	if err := proto.Unmarshal(body, &data); err != nil {
+		return http.StatusBadRequest, fmt.Errorf("decoding logs: %w", err)
 	}
+	s.keep(id, func(r *run) { r.addLogs(&data) })
 	return http.StatusOK, nil
 }
 
@@ -373,7 +324,7 @@ func (s *Sink) reject(id string) {
 func (s *Sink) get(id string) *run {
 	r := s.runs[id]
 	if r == nil {
-		r = &run{skills: map[string]bool{}, plugins: map[Plugin]bool{}}
+		r = &run{}
 		s.runs[id] = r
 	}
 	return r
@@ -393,13 +344,8 @@ func (r *run) addLogs(data *logspb.LogsData) {
 // addRecord keeps the fields of one log record.
 func (r *run) addRecord(rec *logspb.LogRecord) {
 	attrs := attrMap(rec.GetAttributes())
-	r.addNames(attrs)
-	if n, ok := intAttr(attrs, attempt); ok && n > r.t.MaxAttempt {
-		r.t.MaxAttempt = n
-	}
 	switch name := recordName(rec, attrs); name {
 	case claudeAPIRequest, strings.TrimPrefix(claudeAPIRequest, "claude_code."):
-		r.t.Requests++
 		in := r.count(attrs, claudeInput)
 		read := r.count(attrs, claudeCacheRead)
 		created := r.count(attrs, claudeCacheCreation)
@@ -423,7 +369,6 @@ func (r *run) addRecord(rec *logspb.LogRecord) {
 		if kind, _ := stringAttr(attrs, codexKind); kind != codexCompleted {
 			return
 		}
-		r.t.Requests++
 		in := r.count(attrs, codexInput)
 		cached := r.count(attrs, codexCached)
 		out := r.count(attrs, codexOutput)
@@ -467,58 +412,6 @@ func recordTime(rec *logspb.LogRecord) int64 {
 		return math.MaxInt64
 	}
 	return int64(ts)
-}
-
-// addMetrics keeps the skill and plugin names on each data point in data.
-func (r *run) addMetrics(data *metricspb.MetricsData) {
-	for _, rm := range data.GetResourceMetrics() {
-		for _, sm := range rm.GetScopeMetrics() {
-			for _, m := range sm.GetMetrics() {
-				for _, attrs := range pointAttrs(m) {
-					a := attrMap(attrs)
-					r.addNames(a)
-					if m.GetName() == codexSkillInjected {
-						if name, ok := stringAttr(a, codexSkill); ok && name != "" {
-							r.skills[name] = true
-						}
-					}
-				}
-			}
-		}
-	}
-}
-
-// pointAttrs returns the attributes of each data point of m, whatever its
-// kind.
-func pointAttrs(m *metricspb.Metric) [][]*commonpb.KeyValue {
-	var out [][]*commonpb.KeyValue
-	for _, p := range m.GetSum().GetDataPoints() {
-		out = append(out, p.GetAttributes())
-	}
-	for _, p := range m.GetGauge().GetDataPoints() {
-		out = append(out, p.GetAttributes())
-	}
-	for _, p := range m.GetHistogram().GetDataPoints() {
-		out = append(out, p.GetAttributes())
-	}
-	for _, p := range m.GetExponentialHistogram().GetDataPoints() {
-		out = append(out, p.GetAttributes())
-	}
-	for _, p := range m.GetSummary().GetDataPoints() {
-		out = append(out, p.GetAttributes())
-	}
-	return out
-}
-
-// addNames keeps the skill and plugin named in attrs.
-func (r *run) addNames(attrs map[string]*commonpb.AnyValue) {
-	if name, ok := stringAttr(attrs, skillName); ok && name != "" {
-		r.skills[name] = true
-	}
-	if name, ok := stringAttr(attrs, pluginName); ok && name != "" {
-		version, _ := stringAttr(attrs, pluginVersion)
-		r.plugins[Plugin{Name: name, Version: version}] = true
-	}
 }
 
 // attrMap indexes attrs by key.
@@ -571,13 +464,12 @@ func (r *run) addCost(attrs map[string]*commonpb.AnyValue) {
 		return
 	}
 	cost, ok := floatAttr(attrs, claudeCost)
-	sum := r.t.CostUSD + cost
+	sum := r.cost + cost
 	if !ok || cost < 0 || math.IsNaN(cost) || math.IsInf(sum, 0) {
 		r.invalid++
 		return
 	}
-	r.t.CostUSD = sum
-	r.t.CostReported = true
+	r.cost, r.costSeen = sum, true
 }
 
 // intAttr returns the attribute key as a whole number: harnesses may send
