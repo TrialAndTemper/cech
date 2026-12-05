@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/TrialAndTemper/cech/cli/internal/evals"
 	"github.com/TrialAndTemper/cech/cli/internal/evalstats"
 )
 
@@ -110,6 +111,44 @@ func TestCheckGoodSkill(t *testing.T) {
 	}
 }
 
+// TestSortPending checks which unclear bar gets runs first: the one whose
+// arms have the fewest runs, then by plugin and case, a plugin's trigger
+// bars first, and plugin a before plugin a-b (criterion 2).
+func TestSortPending(t *testing.T) {
+	bars := []BarSpec{
+		{Plugin: "a", Case: "b"},
+		{Plugin: "a", Case: "c"},
+		{Plugin: "a", Case: "a"},
+		{Plugin: "a-b", Case: "x"},
+		{Plugin: "a", Case: "z"},
+		{Plugin: "a", Case: ""},
+		{Plugin: "a", Case: ""},
+	}
+	ps := []pending{{0, 10}, {1, 5}, {2, 5}, {3, 5}, {4, 5}, {5, 5}, {6, 5}}
+	sortPending(ps, bars)
+	var got []int
+	for _, p := range ps {
+		got = append(got, p.bar)
+	}
+	// The two trigger bars tie and keep their order.
+	if want := []int{5, 6, 2, 1, 4, 3, 0}; !slices.Equal(got, want) {
+		t.Errorf("order %v; want %v", got, want)
+	}
+}
+
+// TestFewestRuns checks that a bar that reads several arms counts the
+// fewest runs among them, for the order of criterion 2.
+func TestFewestRuns(t *testing.T) {
+	a, b := Arm{Case: "a"}, Arm{Case: "b"}
+	states := map[Arm]*armState{a: {made: 10}, b: {made: 5}}
+	if got := fewestRuns(BarSpec{Reads: []Arm{a, b}}, states); got != 5 {
+		t.Errorf("fewest of 10 and 5 = %d; want 5", got)
+	}
+	if got := fewestRuns(BarSpec{Reads: []Arm{a}}, states); got != 10 {
+		t.Errorf("fewest of 10 = %d; want 10", got)
+	}
+}
+
 // TestCheckBrokenSkill checks that a content case that seldom passes
 // fails, and that a large drop since the latest final release fails.
 func TestCheckBrokenSkill(t *testing.T) {
@@ -200,11 +239,16 @@ func TestArmsAndBars(t *testing.T) {
 	if got := names(cases[2].Arms("codex")); !slices.Equal(got, []string{ArmRouted, ArmUnrouted}) {
 		t.Errorf("trigger arms = %v", got)
 	}
+	// A plugin's bars stay together, its trigger bars after its cases'.
 	var kinds []string
-	for _, b := range Bars("codex", "cech-example", cases) {
-		kinds = append(kinds, b.Kind)
+	for _, b := range Bars("codex", slices.Insert(slices.Clone(cases), 1, Case{Plugin: "other", Name: "c", Family: "control"})) {
+		kinds = append(kinds, b.Plugin+" "+b.Kind)
 	}
-	if want := []string{BarContent, BarNoDrop, BarControl, BarLoad, BarSkip}; !slices.Equal(kinds, want) {
+	want := []string{
+		"cech-example " + BarContent, "cech-example " + BarNoDrop, "cech-example " + BarControl,
+		"cech-example " + BarLoad, "cech-example " + BarSkip, "other " + BarControl,
+	}
+	if !slices.Equal(kinds, want) {
 		t.Errorf("bars = %v; want %v", kinds, want)
 	}
 }
@@ -214,7 +258,7 @@ func TestArmsAndBars(t *testing.T) {
 // own plugin's skills aside, and the error says why.
 func TestCheckBaseline(t *testing.T) {
 	extra := func(_ context.Context, a Arm, _, _ int) Outcome {
-		o := Outcome{Pass: true, Loaded: Loaded{Skills: []string{"builtin"}}}
+		o := Outcome{Pass: true, Loaded: evals.Loaded{Skills: []string{"builtin"}}}
 		if a.Name != ArmWithout {
 			o.Installed = []string{a.Plugin}
 			o.Loaded.Skills = append(o.Loaded.Skills, a.Plugin+":"+a.Plugin)
@@ -247,13 +291,13 @@ func TestCheckBaselineGrows(t *testing.T) {
 	states := map[Arm]*armState{}
 	with := Arm{"claude-code", "p", "c", ArmWith}
 	without := Arm{"claude-code", "p", "c", ArmWithout}
-	states[with] = &armState{records: []record{{pass: true, installed: []string{"p"}, loaded: Loaded{MCPServers: []string{"m"}}}}}
+	states[with] = &armState{records: []record{{pass: true, installed: []string{"p"}, loaded: evals.Loaded{MCPServers: []string{"m"}}}}}
 	states[without] = &armState{}
 	arms := []Arm{with, without}
 	if c := count(arms, states); c[with].outside != 1 {
 		t.Fatalf("before: %+v; want the run outside the baseline", c[with])
 	}
-	states[without].records = []record{{pass: true, loaded: Loaded{MCPServers: []string{"m"}}}}
+	states[without].records = []record{{pass: true, loaded: evals.Loaded{MCPServers: []string{"m"}}}}
 	if c := count(arms, states); c[with].outside != 0 || len(c[with].records) != 1 {
 		t.Errorf("after: %+v; want the run counted", c[with])
 	}
