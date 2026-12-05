@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/TrialAndTemper/cech/cli/internal/gitenv"
 	"github.com/TrialAndTemper/cech/cli/internal/marketplace"
 )
 
@@ -36,7 +37,7 @@ func isolate(t *testing.T) {
 // run runs git in dir and returns its output without the final newline.
 func run(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	out, err := git(t.Context(), dir, args...)
+	out, err := gitenv.Output(t.Context(), dir, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,55 +234,6 @@ func fileURL(dir string) string {
 	return "file://" + p
 }
 
-func TestExportRelease(t *testing.T) {
-	r := newRepo(t)
-	r.add("plugins/write/alpha", `[]`, "alpha 1")
-	r.add("plugins/write/beta", `[]`, "beta 1")
-	r.commit("feat: add alpha and beta")
-	r.release("0.1.0")
-	r.add("plugins/write/alpha", `[]`, "alpha 2")
-	r.write("plugins/write/alpha/skills/alpha/extra.md", "extra")
-	r.commit("feat: change alpha")
-
-	dest := t.TempDir()
-	alpha := marketplace.Plugin{Category: "write", Name: "alpha"}
-	if err := ExportRelease(t.Context(), r.dir, "v0.1.0", []marketplace.Plugin{alpha}, dest); err != nil {
-		t.Fatal(err)
-	}
-	for file, want := range map[string]string{
-		"plugins/write/alpha/skills/alpha/SKILL.md":      "alpha 1",
-		"plugins/write/alpha/.claude-plugin/plugin.json": manifest("alpha", "0.1.0", `[]`),
-	} {
-		got, err := os.ReadFile(filepath.Join(dest, filepath.FromSlash(file)))
-		if err != nil || string(got) != want {
-			t.Errorf("%s = %q, %v; want %q", file, got, err, want)
-		}
-	}
-	for _, file := range []string{"plugins/write/alpha/skills/alpha/extra.md", "plugins/write/beta"} {
-		if _, err := os.Stat(filepath.Join(dest, filepath.FromSlash(file))); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s is written, want only alpha as the tag holds it", file)
-		}
-	}
-}
-
-func TestExportReleaseNamesMissingPlugins(t *testing.T) {
-	r := newRepo(t)
-	r.add("plugins/write/alpha", `[]`, "alpha")
-	r.commit("feat: add alpha")
-	r.release("0.1.0")
-
-	plugins := []marketplace.Plugin{
-		{Category: "write", Name: "alpha"},
-		{Category: "write", Name: "beta"},
-		{Category: "code", Name: "gamma"},
-	}
-	err := ExportRelease(t.Context(), r.dir, "v0.1.0", plugins, t.TempDir())
-	want := "v0.1.0 does not hold plugins/write/beta, plugins/code/gamma"
-	if err == nil || err.Error() != want {
-		t.Errorf("err = %v, want %s", err, want)
-	}
-}
-
 // TestNeeds checks that a plugin needs its dependencies and theirs,
 // once each, and that a cycle ends.
 func TestNeeds(t *testing.T) {
@@ -297,35 +249,36 @@ func TestNeeds(t *testing.T) {
 }
 
 // TestExportTree checks that the export holds the commit's files and
-// nothing git ignores or that is not committed, and that InTree tells a
-// file the tree holds.
+// nothing git ignores or that is not committed, that a folder the tree
+// lacks exports nothing, as for a plugin a release's tag lacks
+// (criterion 23), and that InTree tells a file the tree holds.
 func TestExportTree(t *testing.T) {
 	r := newRepo(t)
 	r.add("plugins/write/alpha", `[]`, "alpha 1")
 	r.write(".gitignore", "*.log\n")
-	r.write(catalogue, "{}\n")
+	r.write(Catalogue, "{}\n")
 	head := r.commit("feat: add alpha")
 	r.write("plugins/write/alpha/skills/alpha/SKILL.md", "alpha changed")
 	r.write("plugins/write/alpha/debug.log", "ignored")
 	r.write("plugins/write/alpha/new.md", "not committed")
 
 	dest := t.TempDir()
-	files, err := ExportTree(t.Context(), r.dir, head, []string{catalogue, "plugins/write/alpha/"}, dest)
+	files, err := ExportTree(t.Context(), r.dir, head, []string{Catalogue, "plugins/write/alpha/", "plugins/write/beta/"}, dest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(files, catalogue) || !slices.Contains(files, "plugins/write/alpha/skills/alpha/SKILL.md") {
+	if !slices.Contains(files, Catalogue) || !slices.Contains(files, "plugins/write/alpha/skills/alpha/SKILL.md") {
 		t.Errorf("files = %v; want the catalogue and the skill", files)
 	}
 	if got, _ := os.ReadFile(filepath.Join(dest, "plugins/write/alpha/skills/alpha/SKILL.md")); string(got) != "alpha 1" {
 		t.Errorf("SKILL.md = %q; want it as committed", got)
 	}
-	for _, f := range []string{"plugins/write/alpha/debug.log", "plugins/write/alpha/new.md"} {
+	for _, f := range []string{"plugins/write/alpha/debug.log", "plugins/write/alpha/new.md", "plugins/write/beta"} {
 		if _, err := os.Stat(filepath.Join(dest, filepath.FromSlash(f))); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s is exported; want only committed files", f)
 		}
 	}
-	if !InTree(t.Context(), r.dir, head, catalogue) || InTree(t.Context(), r.dir, head, "plugins/write/alpha/new.md") {
+	if !InTree(t.Context(), r.dir, head, Catalogue) || InTree(t.Context(), r.dir, head, "plugins/write/alpha/new.md") {
 		t.Error("InTree does not tell the committed catalogue from a file not committed")
 	}
 }
