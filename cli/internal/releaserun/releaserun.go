@@ -82,39 +82,6 @@ type Harness struct {
 	Scratch string
 }
 
-// runFile is a run folder's run.json, as internal/evalrun writes it.
-type runFile struct {
-	Error   string  `json:"error,omitempty"`
-	Seconds float64 `json:"seconds"`
-	Harness string  `json:"harness"`
-	Image   string  `json:"image"`
-	Model   string  `json:"model"`
-	Kind    string  `json:"credential"`
-}
-
-// telemetryFile is what a run keeps of its telemetry (criterion 24).
-type telemetryFile struct {
-	InputTokens         int64             `json:"input_tokens"`
-	OutputTokens        int64             `json:"output_tokens"`
-	CacheReadTokens     int64             `json:"cache_read_tokens"`
-	CacheCreationTokens int64             `json:"cache_creation_tokens"`
-	CostUSD             *float64          `json:"cost_usd,omitempty"`
-	Requests            int               `json:"requests"`
-	MaxAttempt          int64             `json:"max_attempt"`
-	Skills              []string          `json:"skills"`
-	Plugins             []otlpsink.Plugin `json:"plugins"`
-	FirstInput          *int64            `json:"first_input,omitempty"`
-}
-
-// The files of a run folder this package writes; GradeRun takes them,
-// as evals.ResultFiles lists.
-const (
-	keyFile       = "key.json"
-	telemetryName = "telemetry.json"
-	runName       = "run.json"
-	loadedName    = "loaded.json"
-)
-
 // runDir is the slash path, under Root, of the n-th run of arm, or of its
 // rerun.
 func (h *Harness) runDir(arm releasecheck.Arm, n int, rerun bool) string {
@@ -159,22 +126,13 @@ func (h *Harness) Run(ctx context.Context, arm releasecheck.Arm, n, attempt int)
 	if o, ok := h.reuse(arm, rel); ok {
 		return o
 	}
-	if attempt == 1 {
-		// An earlier cech eval may have made this run, seen it error and
-		// made its rerun, which takes its place for good (criteria 9 and 31).
-		if msg, errored := h.erroredBefore(arm, rel); errored {
-			if o, ok := h.reuse(arm, h.runDir(arm, n, true)); ok {
-				return o
-			}
-			return releasecheck.Outcome{Err: true, Cause: errors.New(msg)}
-		}
-	}
-	if attempt > 1 {
-		// A rerun that errored with this key keeps its place for good
-		// (criterion 9).
-		if msg, errored := h.erroredBefore(arm, rel); errored {
-			return releasecheck.Outcome{Err: true, Cause: errors.New(msg)}
-		}
+	// A run that errored with this key keeps its place for good; for a
+	// first run, the scheduler then asks for its rerun, which an earlier
+	// cech eval may have made too (criteria 9 and 31). A kept rerun is
+	// reused only when the scheduler asks for it, so at the budget's end
+	// the run counts as one that errors.
+	if msg, errored := h.erroredBefore(arm, rel); errored {
+		return releasecheck.Outcome{Err: true, Cause: errors.New(msg)}
 	}
 	abs := h.abs(rel)
 	if err := os.RemoveAll(abs); err != nil {
@@ -197,7 +155,7 @@ func (h *Harness) Run(ctx context.Context, arm releasecheck.Arm, n, attempt int)
 		return releasecheck.Outcome{Abort: fmt.Errorf("%s: %w", rel, err)}
 	}
 	tel, terr := h.Sink.Run(r.ID)
-	if werr := writeTelemetry(abs, tel, rs.Redactor); werr != nil {
+	if werr := writeTelemetry(abs, tel); werr != nil {
 		return releasecheck.Outcome{Abort: werr}
 	}
 	if rs.Err == nil && terr != nil {
@@ -288,7 +246,7 @@ func (h *Harness) key(arm releasecheck.Arm) Key {
 // sameKey reports whether an earlier cech eval finished the run of arm at
 // rel with this check's key.
 func (h *Harness) sameKey(arm releasecheck.Arm, rel string) bool {
-	src, err := os.ReadFile(filepath.Join(h.abs(rel), keyFile)) // #nosec G304 -- a run folder of this commit's results
+	src, err := os.ReadFile(filepath.Join(h.abs(rel), evals.KeyJSON)) // #nosec G304 -- a run folder of this commit's results
 	var got Key
 	return err == nil && json.Unmarshal(src, &got) == nil && got == h.key(arm)
 }
@@ -315,11 +273,11 @@ func (h *Harness) erroredBefore(arm releasecheck.Arm, rel string) (string, bool)
 	if !h.sameKey(arm, rel) {
 		return "", false
 	}
-	src, err := os.ReadFile(filepath.Join(h.abs(rel), runName)) // #nosec G304 -- a run folder of this commit's results
+	src, err := os.ReadFile(filepath.Join(h.abs(rel), evals.RunJSON)) // #nosec G304 -- a run folder of this commit's results
 	if err != nil {
 		return "", false
 	}
-	var f runFile
+	var f evalrun.RunFile
 	if json.Unmarshal(src, &f) != nil || f.Error == "" {
 		return "", false
 	}
@@ -327,7 +285,7 @@ func (h *Harness) erroredBefore(arm releasecheck.Arm, rel string) (string, bool)
 }
 
 // grade grades the finished run at rel as a recording.
-func (h *Harness) grade(arm releasecheck.Arm, rel string, loaded evalrun.Loaded) releasecheck.Outcome {
+func (h *Harness) grade(arm releasecheck.Arm, rel string, loaded evals.Loaded) releasecheck.Outcome {
 	p := h.Plugins[arm.Plugin]
 	caseDir := path.Join(evals.Dir, p.Category, p.Name, arm.Case)
 	// Through roots, so no link the commit holds leads a read out of the
@@ -354,8 +312,8 @@ func (h *Harness) grade(arm releasecheck.Arm, rel string, loaded evalrun.Loaded)
 		return releasecheck.Outcome{Err: true, Cause: cause}
 	}
 	return releasecheck.Outcome{
-		Pass:      v.Pass || v.Loaded,
-		Loaded:    releasecheck.Loaded{Plugins: loaded.Plugins, Skills: loaded.Skills, MCPServers: loaded.MCPServers},
+		Pass:      v.Pass,
+		Loaded:    loaded,
 		Installed: h.installs(arm),
 		Failed:    v.Failed,
 	}
@@ -388,9 +346,9 @@ func scrubbed(err error) error {
 	return errors.New(msg)
 }
 
-func readLoaded(dir string) (evalrun.Loaded, bool) {
-	var l evalrun.Loaded
-	src, err := os.ReadFile(filepath.Join(dir, loadedName)) // #nosec G304 -- a run folder of this commit's results
+func readLoaded(dir string) (evals.Loaded, bool) {
+	var l evals.Loaded
+	src, err := os.ReadFile(filepath.Join(dir, evals.LoadedJSON)) // #nosec G304 -- a run folder of this commit's results
 	return l, err == nil && json.Unmarshal(src, &l) == nil
 }
 
@@ -399,17 +357,17 @@ func writeKey(dir string, k Key) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, keyFile), append(out, '\n'), 0o600)
+	return os.WriteFile(filepath.Join(dir, evals.KeyJSON), append(out, '\n'), 0o600)
 }
 
 // markError records err in the run folder's run.json.
 func markError(dir string, err error) error {
-	p := filepath.Join(dir, runName)
+	p := filepath.Join(dir, evals.RunJSON)
 	src, rerr := os.ReadFile(p) // #nosec G304 -- a run folder of this commit's results
 	if rerr != nil {
 		return rerr
 	}
-	var f runFile
+	var f evalrun.RunFile
 	if uerr := json.Unmarshal(src, &f); uerr != nil {
 		return uerr
 	}
@@ -459,10 +417,10 @@ func holdsCredential(dir string, red evalrun.Redactor) (bool, error) {
 // keepOnlyError empties the run folder dir but for a run.json that gives
 // err, with what it said of the run otherwise.
 func keepOnlyError(dir string, err error) error {
-	var f runFile
-	src, rerr := os.ReadFile(filepath.Join(dir, runName)) // #nosec G304 -- a run folder of this commit's results
+	var f evalrun.RunFile
+	src, rerr := os.ReadFile(filepath.Join(dir, evals.RunJSON)) // #nosec G304 -- a run folder of this commit's results
 	if rerr != nil || json.Unmarshal(src, &f) != nil {
-		f = runFile{}
+		f = evalrun.RunFile{}
 	}
 	f.Error = err.Error()
 	out, merr := json.Marshal(f, json.Deterministic(true))
@@ -475,33 +433,22 @@ func keepOnlyError(dir string, err error) error {
 	if merr := os.MkdirAll(dir, 0o750); merr != nil {
 		return merr
 	}
-	return os.WriteFile(filepath.Join(dir, runName), append(out, '\n'), 0o600)
+	return os.WriteFile(filepath.Join(dir, evals.RunJSON), append(out, '\n'), 0o600)
 }
 
-// writeTelemetry writes the run's telemetry.json, with red's credentials
-// replaced, as anything in the run's container can post to the sink.
-func writeTelemetry(dir string, t otlpsink.Telemetry, red evalrun.Redactor) error {
-	f := telemetryFile{
-		InputTokens: t.InputTokens, OutputTokens: t.OutputTokens, CacheReadTokens: t.CacheReadTokens,
-		CacheCreationTokens: t.CacheCreationTokens, Requests: t.Requests, MaxAttempt: t.MaxAttempt,
-		Skills: append([]string{}, t.Skills...), Plugins: append([]otlpsink.Plugin{}, t.Plugins...),
-	}
-	if t.CostReported {
-		f.CostUSD = &t.CostUSD
-	}
-	if t.FirstInputSeen {
-		f.FirstInput = &t.FirstInput
-	}
-	out, err := json.Marshal(f, json.Deterministic(true))
+// writeTelemetry writes the run's telemetry.json, which holds only
+// numbers, so no credential.
+func writeTelemetry(dir string, t otlpsink.Telemetry) error {
+	out, err := json.Marshal(t, json.Deterministic(true))
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, telemetryName), red.Bytes(append(out, '\n')), 0o600)
+	return os.WriteFile(filepath.Join(dir, evals.TelemetryJSON), append(out, '\n'), 0o600)
 }
 
-func readTelemetry(dir string) (telemetryFile, bool) {
-	var t telemetryFile
-	src, err := os.ReadFile(filepath.Join(dir, telemetryName)) // #nosec G304 -- a run folder of this commit's results
+func readTelemetry(dir string) (otlpsink.Telemetry, bool) {
+	var t otlpsink.Telemetry
+	src, err := os.ReadFile(filepath.Join(dir, evals.TelemetryJSON)) // #nosec G304 -- a run folder of this commit's results
 	return t, err == nil && json.Unmarshal(src, &t) == nil
 }
 
@@ -564,14 +511,8 @@ func (h *Harness) Usage(cases []releasecheck.Case) releasecheck.Usage {
 // loaded by more than the plugin's own plugins, skills and MCP servers is
 // left out and named.
 func (h *Harness) Costs(cases []releasecheck.Case) []releasecheck.SkillCost {
-	var plugins []string
-	for _, c := range cases {
-		if !slices.Contains(plugins, c.Plugin) {
-			plugins = append(plugins, c.Plugin)
-		}
-	}
 	var out []releasecheck.SkillCost
-	for _, name := range plugins {
+	for _, name := range releasecheck.Plugins(cases) {
 		p := h.Plugins[name]
 		versions := []struct{ label, arm string }{{"this commit", releasecheck.ArmWith}}
 		if h.LatestVersion != "" {

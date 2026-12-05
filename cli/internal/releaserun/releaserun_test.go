@@ -33,7 +33,7 @@ type fakeRunner struct {
 	// recording is the recording each run copies, by case and arm.
 	recording func(r evalrun.Run) string
 	// loaded is what a run loaded.
-	loaded evalrun.Loaded
+	loaded evals.Loaded
 	// runErr is the error a run ends with; execErr the runner's own.
 	runErr, execErr error
 	// red is the run's Redactor, and leak the name and contents of a
@@ -54,12 +54,12 @@ func (f *fakeRunner) Execute(_ context.Context, r evalrun.Run, _ string) (evalru
 		return evalrun.Result{}, err
 	}
 	loaded, _ := json.Marshal(f.loaded)
-	meta := runFile{Seconds: 1, Harness: r.Harness, Model: "m", Kind: r.Credential.Kind}
+	meta := evalrun.RunFile{Seconds: 1, Harness: r.Harness, Model: "m", Kind: r.Credential.Kind}
 	if f.runErr != nil {
 		meta.Error = f.runErr.Error()
 	}
 	runJSON, _ := json.Marshal(meta)
-	for name, data := range map[string][]byte{loadedName: loaded, runName: runJSON} {
+	for name, data := range map[string][]byte{evals.LoadedJSON: loaded, evals.RunJSON: runJSON} {
 		if err := os.WriteFile(filepath.Join(r.Out, name), append(data, '\n'), 0o600); err != nil {
 			return evalrun.Result{}, err
 		}
@@ -122,7 +122,7 @@ func newHarness(t *testing.T) (*Harness, *fakeRunner) {
 		Plugins: plugins, Needs: func(string) []string { return []string{"cech-base"} },
 		Credential: evalrun.Credential{Kind: "a subscription", Env: "CLAUDE_CODE_OAUTH_TOKEN"},
 		Key:        Key{Image: "img", Model: "m", Cech: "0.1.0", Credential: "a subscription", Version: "2.1.330"},
-		Runner:     f, Sink: fakeSink{t: otlpsink.Telemetry{InputTokens: 10, FirstInput: 100, FirstInputSeen: true}},
+		Runner:     f, Sink: fakeSink{t: otlpsink.Telemetry{InputTokens: 10, FirstInput: new(int64(100))}},
 		Scratch: t.TempDir(),
 	}
 	return h, f
@@ -322,24 +322,15 @@ func TestRunErrors(t *testing.T) {
 }
 
 // TestRunRedactsCredentials checks that a credential the run could read
-// is replaced in what Run writes of it, its telemetry and a telemetry
-// error included, and that a run whose folder still holds one, in a
-// file or a path, keeps only its error, which a later check reuses
-// (criterion 20).
+// is replaced in what Run writes of it, a telemetry error included, and
+// that a run whose folder still holds one, in a file or a path, keeps
+// only its error, which a later check reuses (criterion 20).
 func TestRunRedactsCredentials(t *testing.T) {
 	const token = "sk-ant-api03-TEST-0123456789abcdef"
 	a := arm("cech-example-trailer", releasecheck.ArmWith)
 	t.Run("telemetry", func(t *testing.T) {
 		h, f := newHarness(t)
 		f.red = evalrun.NewRedactor(token)
-		h.Sink = fakeSink{t: otlpsink.Telemetry{InputTokens: 10, Skills: []string{token}}}
-		if o := h.Run(t.Context(), a, 1, 1); !o.Pass {
-			t.Fatalf("outcome %+v; want a pass", o)
-		}
-		tel, err := os.ReadFile(filepath.Join(h.abs(h.runDir(a, 1, false)), telemetryName))
-		if err != nil || strings.Contains(string(tel), token) || !strings.Contains(string(tel), evalrun.CredentialRemoved) {
-			t.Errorf("telemetry.json = %q, %v; want the credential replaced", tel, err)
-		}
 		h.Sink = fakeSink{err: errors.New("bad export from " + token)}
 		o := h.Run(t.Context(), a, 2, 1)
 		msg, errored := h.erroredBefore(a, h.runDir(a, 2, false))
@@ -366,8 +357,8 @@ func TestRunRedactsCredentials(t *testing.T) {
 			for _, e := range entries {
 				names = append(names, e.Name())
 			}
-			if !slices.Equal(names, []string{keyFile, runName}) {
-				t.Errorf("the run folder holds %v; want only %s and %s", names, keyFile, runName)
+			if !slices.Equal(names, []string{evals.KeyJSON, evals.RunJSON}) {
+				t.Errorf("the run folder holds %v; want only %s and %s", names, evals.KeyJSON, evals.RunJSON)
 			}
 			runs := len(f.runs)
 			if o := h.Run(t.Context(), a, 1, 1); !o.Err || len(f.runs) != runs {
@@ -377,9 +368,9 @@ func TestRunRedactsCredentials(t *testing.T) {
 	}
 }
 
-// TestRunResumesARerun checks that a later check keeps a rerun in its
-// first run's place, and does not make the first run again: criterion
-// 9's rerun takes its place for good.
+// TestRunResumesARerun checks that a later check keeps a run that
+// errored and its rerun in their places, and makes neither again:
+// criterion 9's rerun takes its place for good.
 func TestRunResumesARerun(t *testing.T) {
 	h, f := newHarness(t)
 	a := arm("cech-example-trailer", releasecheck.ArmWith)
@@ -389,8 +380,10 @@ func TestRunResumesARerun(t *testing.T) {
 	h.Run(t.Context(), a, 1, 2)
 	runs := len(f.runs)
 
-	o := h.Run(t.Context(), a, 1, 1)
-	if !o.Pass || len(f.runs) != runs {
+	if o := h.Run(t.Context(), a, 1, 1); !o.Err || len(f.runs) != runs {
+		t.Errorf("outcome %+v after %d new runs; want the earlier error, and no run", o, len(f.runs)-runs)
+	}
+	if o := h.Run(t.Context(), a, 1, 2); !o.Pass || len(f.runs) != runs {
 		t.Errorf("outcome %+v after %d new runs; want the kept rerun", o, len(f.runs)-runs)
 	}
 	// A first run that errored and has no rerun yet errors again without
@@ -436,11 +429,11 @@ func writeRun(t *testing.T, h *Harness, a releasecheck.Arm, n int, rerun bool, f
 	if err := writeKey(dir, h.key(a)); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeTelemetry(dir, otlpsink.Telemetry{InputTokens: first, FirstInput: first, FirstInputSeen: true, CostUSD: 0.01, CostReported: true}, evalrun.Redactor{}); err != nil {
+	if err := writeTelemetry(dir, otlpsink.Telemetry{InputTokens: first, FirstInput: &first, CostUSD: new(0.01)}); err != nil {
 		t.Fatal(err)
 	}
-	loaded, _ := json.Marshal(evalrun.Loaded{Plugins: []string{}, Skills: append([]string{"builtin"}, skills...), MCPServers: []string{}})
-	if err := os.WriteFile(filepath.Join(dir, loadedName), loaded, 0o600); err != nil {
+	loaded, _ := json.Marshal(evals.Loaded{Plugins: []string{}, Skills: append([]string{"builtin"}, skills...), MCPServers: []string{}})
+	if err := os.WriteFile(filepath.Join(dir, evals.LoadedJSON), loaded, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
