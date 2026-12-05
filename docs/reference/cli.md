@@ -47,6 +47,7 @@ A result is `pass`, `fail`, or `no result`: for a bar still unclear at the cap o
 
 #### The release check
 
+[Run the release check](../guides/release-check.md) walks through it step by step.
 The latest final release is the tag `vX.Y.Z` with the highest version and no `-rc.N` ([Release builds](marketplace.md#release-builds)); with no such tag, every plugin counts as new.
 The check reads the local tags.
 Only a tag points to a release commit, so a plain `git fetch` or `git pull` brings no new release.
