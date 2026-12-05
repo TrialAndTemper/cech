@@ -2,7 +2,7 @@
 // covers: those new or changed since the latest final release (eval-runs
 // spec criterion 22), and the plugins they depend on, which an arm
 // installs from the same tree (criterion 23). It also writes out files as
-// a commit or the latest final release holds them (criteria 23 and 28).
+// a commit or a release's tag holds them (criteria 23 and 28).
 //
 // It reads the marketplace's git repository with the git command, at the
 // marketplace's root. Role bindings in .cech/roles.toml have no format
@@ -12,14 +12,12 @@
 package evalchange
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"slices"
 	"strconv"
@@ -56,14 +54,14 @@ func (r Release) Version() string {
 // case every plugin is new. Pre-releases are left out (ADR 14 item 5).
 // In a shallow clone it returns ErrShallow.
 func LatestFinal(ctx context.Context, dir string) (*Release, error) {
-	shallow, err := git(ctx, dir, "rev-parse", "--is-shallow-repository")
+	shallow, err := gitenv.Output(ctx, dir, "rev-parse", "--is-shallow-repository")
 	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(string(shallow)) != "false" {
 		return nil, ErrShallow
 	}
-	tags, err := git(ctx, dir, "tag", "--list")
+	tags, err := gitenv.Output(ctx, dir, "tag", "--list")
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +115,7 @@ func compareVersions(a, b [3]int) int {
 }
 
 func revParse(ctx context.Context, dir, rev string) (string, error) {
-	out, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev)
+	out, err := gitenv.Output(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev)
 	if err != nil {
 		return "", err
 	}
@@ -186,7 +184,7 @@ func (c Changes) Needs(name string) []string {
 // InTree reports whether the tree of rev in the repository at dir holds
 // a file at p.
 func InTree(ctx context.Context, dir, rev, p string) bool {
-	_, err := git(ctx, dir, "cat-file", "-e", rev+":"+p)
+	_, err := gitenv.Output(ctx, dir, "cat-file", "-e", rev+":"+p)
 	return err == nil
 }
 
@@ -230,11 +228,11 @@ func Changed(ctx context.Context, dir string, plugins []marketplace.Plugin) (Cha
 	}
 	c.Latest = latest
 
-	held, err := git(ctx, dir, "ls-tree", "-r", "-z", "--name-only", "--full-tree", latest.Commit, "--", "plugins/")
+	held, err := gitenv.Output(ctx, dir, "ls-tree", "-r", "-z", "--name-only", "--full-tree", latest.Commit, "--", "plugins/")
 	if err != nil {
 		return c, err
 	}
-	diff, err := git(ctx, dir, "diff-tree", "-r", "-z", "--name-only", latest.Base, "HEAD", "--", "plugins/")
+	diff, err := gitenv.Output(ctx, dir, "diff-tree", "-r", "-z", "--name-only", latest.Base, "HEAD", "--", "plugins/")
 	if err != nil {
 		return c, err
 	}
@@ -316,34 +314,8 @@ func dependencies(src []byte) ([]string, error) {
 	return names, nil
 }
 
-// ExportRelease writes the folders of plugins, as the tree of tag in the
-// repository at dir holds them, into dest at the same paths, such as
-// dest/plugins/<category>/<name>/, with their bytes as committed, and
-// the tag's catalogue .claude-plugin/marketplace.json. Its error names
-// each plugin the tag does not hold.
-func ExportRelease(ctx context.Context, dir, tag string, plugins []marketplace.Plugin, dest string) error {
-	paths := []string{catalogue}
-	for _, p := range plugins {
-		paths = append(paths, p.Dir()+"/")
-	}
-	held, err := ExportTree(ctx, dir, "refs/tags/"+tag, paths, dest)
-	if err != nil {
-		return err
-	}
-	var missing []string
-	for _, p := range plugins {
-		if !slices.ContainsFunc(held, func(f string) bool { return strings.HasPrefix(f, p.Dir()+"/") }) {
-			missing = append(missing, p.Dir())
-		}
-	}
-	if len(missing) > 0 {
-		return fmt.Errorf("%s does not hold %s", tag, strings.Join(missing, ", "))
-	}
-	return nil
-}
-
-// catalogue is the path of a marketplace's catalogue.
-const catalogue = ".claude-plugin/marketplace.json"
+// Catalogue is the path of a marketplace's catalogue.
+const Catalogue = ".claude-plugin/marketplace.json"
 
 // ExportTree writes the files at paths, each a file or a folder ending in
 // /, as the tree of rev in the repository at dir holds them, into dest at
@@ -356,7 +328,7 @@ func ExportTree(ctx context.Context, dir, rev string, paths []string, dest strin
 		return nil, nil
 	}
 	args := append([]string{"ls-tree", "-r", "-z", "--full-tree", rev + "^{tree}", "--"}, paths...)
-	out, err := git(ctx, dir, args...)
+	out, err := gitenv.Output(ctx, dir, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +363,7 @@ func writeEntries(ctx context.Context, dir, rev, dest string, entries []treeEntr
 	}
 	defer func() { _ = root.Close() }()
 	for _, e := range entries {
-		data, err := git(ctx, dir, "cat-file", "blob", e.object)
+		data, err := gitenv.Output(ctx, dir, "cat-file", "blob", e.object)
 		if err != nil {
 			return err
 		}
@@ -413,26 +385,4 @@ func writeEntries(ctx context.Context, dir, rev, dest string, entries []treeEntr
 		}
 	}
 	return nil
-}
-
-// git runs git with args, in dir unless it is "", and returns its
-// standard output. The repository is the one at dir, whatever variables
-// such as GIT_DIR say, and git never prompts for credentials.
-func git(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	if dir != "" {
-		args = append([]string{"-C", dir}, args...)
-	}
-	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // Each argument from outside follows -- or cannot start with -.
-	cmd.Env = gitenv.Env()
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		sub := args[0]
-		if dir != "" {
-			sub = args[2]
-		}
-		return nil, fmt.Errorf("git %s: %w: %s", sub, err, strings.TrimSpace(stderr.String()))
-	}
-	return out, nil
 }
