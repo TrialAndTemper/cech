@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -163,15 +162,16 @@ func releaseCheck(ctx context.Context, opts runOptions, res *evalRunResult, stde
 			named = append(named, name)
 		}
 	}
-	commit, err := gitOut(ctx, dir, "rev-parse", "HEAD")
+	head, err := gitenv.Output(ctx, dir, "rev-parse", "HEAD")
 	if err != nil {
 		return ExitUnreachable, fmt.Errorf("%s is not a git checkout: %w", opts.dir, err)
 	}
+	commit := strings.TrimSpace(string(head))
 	res.Commit = commit
-	if dirty, derr := gitOut(ctx, dir, "status", "--porcelain", "--untracked-files=all", "--",
+	if dirty, derr := gitenv.Output(ctx, dir, "status", "--porcelain", "--untracked-files=all", "--",
 		"plugins", "evals", ":(exclude)evals/reports", ":(exclude)evals/results", ".claude-plugin", "data/marketplace.toml", "LICENSE"); derr != nil {
 		return ExitUnreachable, derr
-	} else if dirty != "" {
+	} else if len(dirty) > 0 {
 		return ExitFailure, fmt.Errorf("%w: plugins/, evals/, .claude-plugin/, data/marketplace.toml or LICENSE differ from HEAD; commit them, since the report names the commit it ran on", errRefused)
 	}
 	// The cases run only as cech eval --check would pass them.
@@ -463,15 +463,8 @@ type staged struct {
 // into scratch (criteria 1 and 23).
 func stage(ctx context.Context, dir, commit, scratch string, m *marketplace.Marketplace, covered []string, install map[string]bool, latest *evalchange.Release) (staged, error) {
 	var st staged
-	var all, installed, latestPlugins []marketplace.Plugin
+	paths := []string{evalchange.Catalogue}
 	for _, p := range m.Plugins {
-		all = append(all, p)
-		if install[p.Name] {
-			installed = append(installed, p)
-		}
-	}
-	paths := []string{".claude-plugin/marketplace.json"}
-	for _, p := range all {
 		paths = append(paths, p.Dir()+"/")
 	}
 	st.marketplace = filepath.Join(scratch, "marketplace")
@@ -491,14 +484,19 @@ func stage(ctx context.Context, dir, commit, scratch string, m *marketplace.Mark
 	if latest == nil {
 		return st, nil
 	}
-	for _, p := range installed {
-		if evalchange.InTree(ctx, dir, "refs/tags/"+latest.Tag, p.ManifestPath()) {
-			latestPlugins = append(latestPlugins, p)
+	// The release's catalogue and those of the installed plugins it
+	// holds; a plugin it lacks exports nothing, and the latest-release arm
+	// installs only those staged (criterion 23).
+	paths = []string{evalchange.Catalogue}
+	for _, p := range m.Plugins {
+		if install[p.Name] {
+			paths = append(paths, p.Dir()+"/")
 		}
 	}
 	st.latest = filepath.Join(scratch, "latest-release")
-	st.latestVersion = strings.TrimPrefix(latest.Tag, "v")
-	return st, evalchange.ExportRelease(ctx, dir, latest.Tag, latestPlugins, st.latest)
+	st.latestVersion = latest.Version()
+	_, err := evalchange.ExportTree(ctx, dir, "refs/tags/"+latest.Tag, paths, st.latest)
+	return st, err
 }
 
 // readCases are the cases of the covered plugins, as cech eval --check
@@ -511,7 +509,9 @@ func readCases(ctx context.Context, dir string, found []evals.Case, covered []st
 			continue
 		}
 		c := releasecheck.Case{Plugin: f.Plugin, Name: f.Name, Family: f.Family, Expect: f.Expect, Graders: f.Graders}
-		if f.Family == "content" && changes.Status[f.Plugin] == evalchange.Modified && changes.Latest != nil {
+		// Only a plugin of a marketplace with a latest final release is
+		// Modified.
+		if f.Family == "content" && changes.Status[f.Plugin] == evalchange.Modified {
 			c.Compared = evalchange.InTree(ctx, dir, "refs/tags/"+changes.Latest.Tag, path.Join(f.Dir, "cech.toml"))
 		}
 		cases = append(cases, c)
@@ -519,22 +519,23 @@ func readCases(ctx context.Context, dir string, found []evals.Case, covered []st
 	return cases
 }
 
+// parallelism is how many runs share a harness at once: flag, the value
+// of --parallel, or the harness's default without one.
+func parallelism(flag int, s evalrun.Settings, harness string) int {
+	if flag > 0 {
+		return flag
+	}
+	return s.Parallel[harness]
+}
+
 // planFor estimates a harness's runs for --dry-run: five per arm to
 // start, and at most the cap for each arm a bar reads (criterion 28).
 func planFor(harness string, cases []releasecheck.Case, s evalrun.Settings, parallel int) planEntry {
 	first, most := 0, 0
 	read := map[releasecheck.Arm]bool{}
-	var plugins []string
-	for _, c := range cases {
-		if !slices.Contains(plugins, c.Plugin) {
-			plugins = append(plugins, c.Plugin)
-		}
-	}
-	for _, p := range plugins {
-		for _, b := range releasecheck.Bars(harness, p, cases) {
-			for _, a := range b.Reads {
-				read[a] = true
-			}
+	for _, b := range releasecheck.Bars(harness, cases) {
+		for _, a := range b.Reads {
+			read[a] = true
 		}
 	}
 	for _, c := range cases {
@@ -548,11 +549,9 @@ func planFor(harness string, cases []releasecheck.Case, s evalrun.Settings, para
 		}
 	}
 	most = min(most, releaseBudget)
-	if parallel <= 0 {
-		parallel = s.Parallel[harness]
-	}
+	parallel = max(parallelism(parallel, s, harness), 1)
 	minutes := func(runs int) float64 {
-		return s.MedianRun[harness].Minutes() * float64(runs) / float64(max(parallel, 1))
+		return s.MedianRun[harness].Minutes() * float64(runs) / float64(parallel)
 	}
 	return planEntry{harness, first, most, minutes(first), minutes(most)}
 }
@@ -644,10 +643,8 @@ type harnessCheck struct {
 // harness that could not run (criterion 29).
 func (c harnessCheck) noResult(hr releasecheck.HarnessReport) releasecheck.HarnessReport {
 	hr.Result = releasecheck.Result{Harness: c.harness}
-	for _, p := range uniquePlugins(c.cases) {
-		for _, b := range releasecheck.Bars(c.harness, p, c.cases) {
-			hr.Result.Bars = append(hr.Result.Bars, releasecheck.BarResult{BarSpec: b, Verdict: evalstats.NoResult})
-		}
+	for _, b := range releasecheck.Bars(c.harness, c.cases) {
+		hr.Result.Bars = append(hr.Result.Bars, releasecheck.BarResult{BarSpec: b, Verdict: evalstats.NoResult})
 	}
 	return hr
 }
@@ -696,11 +693,8 @@ func (c harnessCheck) run(ctx context.Context) (releasecheck.HarnessReport, erro
 		Credential: cred, Runner: batch, Sink: c.sink, Scratch: c.scratch,
 		Key: releaseKey(s.Image, s.Models[c.harness], c.cech, cred.Kind, hr.Version, c.changes.Latest),
 	}
-	parallel := c.parallel
-	if parallel <= 0 {
-		parallel = s.Parallel[c.harness]
-	}
-	hr.Result = releasecheck.Check(ctx, c.harness, c.cases, releasecheck.Config{Stats: releaseStats, Budget: releaseBudget, Parallel: parallel}, h.Run)
+	cfg := releasecheck.Config{Stats: releaseStats, Budget: releaseBudget, Parallel: parallelism(c.parallel, s, c.harness)}
+	hr.Result = releasecheck.Check(ctx, c.harness, c.cases, cfg, h.Run)
 	hr.Skills = h.Costs(c.cases)
 	hr.Usage = h.Usage(c.cases)
 	if hr.Result.Aborted != nil {
@@ -718,30 +712,4 @@ func (c harnessCheck) run(ctx context.Context) (releasecheck.HarnessReport, erro
 // them gave a result.
 func noRunGaveResult(r releasecheck.Result) bool {
 	return r.Runs > 0 && !slices.ContainsFunc(r.Arms, func(a releasecheck.ArmResult) bool { return a.Runs > 0 })
-}
-
-func uniquePlugins(cases []releasecheck.Case) []string {
-	var out []string
-	for _, c := range cases {
-		if !slices.Contains(out, c.Plugin) {
-			out = append(out, c.Plugin)
-		}
-	}
-	return out
-}
-
-// gitOut runs git in dir and returns its output without the last line
-// break.
-func gitOut(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...) // #nosec G204 -- fixed git arguments
-	cmd.Dir = dir
-	cmd.Env = gitenv.Env()
-	out, err := cmd.Output()
-	if err != nil {
-		if ee, ok := errors.AsType[*exec.ExitError](err); ok {
-			return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(string(ee.Stderr)))
-		}
-		return "", err
-	}
-	return strings.TrimRight(string(out), "\n"), nil
 }

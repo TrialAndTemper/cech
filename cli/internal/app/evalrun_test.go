@@ -43,6 +43,16 @@ func gitIn(t *testing.T, dir string, args ...string) {
 	}
 }
 
+// head is the commit HEAD names in dir.
+func head(t *testing.T, dir string) string {
+	t.Helper()
+	out, err := gitenv.Output(t.Context(), dir, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // TestEvalDryRun checks --dry-run: it plans five runs for each arm and at
 // most the cap for each arm a bar reads, estimates their time, and
 // writes nothing (eval-runs spec criteria 1, 27 and 28).
@@ -132,10 +142,7 @@ func TestEvalComparesAChangedPlugin(t *testing.T) {
 	gitIn(t, dir, "switch", "--quiet", "--detach")
 	gitIn(t, dir, "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "--message", "chore: release 0.1.0")
 	gitIn(t, dir, "tag", "v0.1.0")
-	release, err := gitOut(t.Context(), dir, "rev-parse", "HEAD")
-	if err != nil {
-		t.Fatal(err)
-	}
+	release := head(t, dir)
 	gitIn(t, dir, "switch", "--quiet", "main")
 	skill := filepath.Join(dir, "plugins", "writing", "cech-example", "skills", "cech-example", "SKILL.md")
 	src, err := os.ReadFile(skill)
@@ -329,7 +336,11 @@ func TestStage(t *testing.T) {
 	dir := gitFixture(t)
 	skill := filepath.Join("plugins", "writing", "cech-example", "skills", "cech-example", "SKILL.md")
 	gitIn(t, dir, "switch", "--quiet", "--detach")
-	gitIn(t, dir, "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "--message", "chore: release 0.1.0")
+	// The release commit holds a catalogue; main's does not.
+	const catalogue = "{\"name\": \"cech\"}\n"
+	writeTo(".claude-plugin/marketplace.json", catalogue)(t, dir)
+	gitIn(t, dir, "add", "--all")
+	gitIn(t, dir, "commit", "--quiet", "--no-gpg-sign", "--message", "chore: release 0.1.0")
 	gitIn(t, dir, "tag", "v0.1.0")
 	gitIn(t, dir, "switch", "--quiet", "main")
 	released, err := os.ReadFile(filepath.Join(dir, skill))
@@ -340,10 +351,7 @@ func TestStage(t *testing.T) {
 		t.Fatal(werr)
 	}
 	gitIn(t, dir, "commit", "--quiet", "--no-gpg-sign", "--all", "--message", "feat: change the skill")
-	commit, err := gitOut(t.Context(), dir, "rev-parse", "HEAD")
-	if err != nil {
-		t.Fatal(err)
-	}
+	commit := head(t, dir)
 	// This file is not in the commit.
 	fixture := filepath.Join("evals", "writing", "cech-example", "project", "notes.md")
 	if werr := os.WriteFile(filepath.Join(dir, fixture), []byte("not committed\n"), 0o600); werr != nil {
@@ -377,6 +385,9 @@ func TestStage(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(st.latest, "plugins", "writing", "cech-new")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a plugin added since the release is in the staged release: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(st.latest, ".claude-plugin", "marketplace.json")); string(got) != catalogue {
+		t.Errorf("the staged release's catalogue is %q; want the tag's", got)
 	}
 	if st.latestVersion != "0.1.0" {
 		t.Errorf("latestVersion = %q; want 0.1.0", st.latestVersion)
