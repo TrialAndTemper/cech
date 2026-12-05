@@ -18,11 +18,11 @@ var ErrNoEngine = errors.New("found neither podman nor docker; cech eval runs ea
 // Engine runs containers with Podman or Docker, whose command lines
 // agree on what the runner uses.
 type Engine struct {
-	// Bin is the program, podman or docker.
-	Bin string
-	// Podman is set when Bin is Podman, which keeps the host's user id
+	// bin is the program, podman or docker.
+	bin string
+	// podman is set when bin is Podman, which keeps the host's user id
 	// in the container with --userns=keep-id; Docker takes --user.
-	Podman bool
+	podman bool
 	// exec runs a command; tests replace it.
 	exec func(ctx context.Context, env []string, name string, args ...string) ([]byte, []byte, error)
 }
@@ -35,12 +35,12 @@ func Detect(ctx context.Context) (*Engine, error) {
 		if err != nil {
 			continue
 		}
-		e := &Engine{Bin: p, exec: runCommand}
+		e := &Engine{bin: p, exec: runCommand}
 		out, _, err := e.exec(ctx, nil, p, "--version")
 		if err != nil {
 			continue
 		}
-		e.Podman = strings.Contains(strings.ToLower(string(out)), "podman")
+		e.podman = strings.Contains(strings.ToLower(string(out)), "podman")
 		return e, nil
 	}
 	return nil, ErrNoEngine
@@ -93,13 +93,13 @@ func firstArg(args []string) string {
 
 // Run runs the engine with args.
 func (e *Engine) Run(ctx context.Context, env []string, args ...string) ([]byte, []byte, error) {
-	return e.exec(ctx, env, e.Bin, args...)
+	return e.exec(ctx, env, e.bin, args...)
 }
 
 // user returns the flags that run the container as the host's user, so
 // the files a run writes in its mounted folders are the host user's.
 func (e *Engine) user() []string {
-	if e.Podman {
+	if e.podman {
 		return []string{"--userns=keep-id"}
 	}
 	return []string{"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())}
@@ -152,7 +152,7 @@ func (e *Engine) ImageID(ctx context.Context, image string) (string, error) {
 	}
 	id, err := inspect()
 	if err == nil && id == "" {
-		err = fmt.Errorf("%s inspect %s gave no ID", e.Bin, image)
+		err = fmt.Errorf("%s inspect %s gave no ID", e.bin, image)
 	}
 	return id, err
 }

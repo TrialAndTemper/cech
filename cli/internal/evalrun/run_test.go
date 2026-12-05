@@ -88,7 +88,7 @@ func testBatch(f *fakeEngine) *Batch {
 	s := Defaults
 	s.Image = "img@sha256:x"
 	s.Timeout = time.Minute
-	return &Batch{e: &Engine{Bin: "podman", Podman: true, exec: f.exec}, s: s, id: "1", internal: "cech-eval-1", outside: "cech-eval-1-out", proxy: "cech-eval-1-proxy", otlp: "cech-eval-1-otlp"}
+	return &Batch{e: &Engine{bin: "podman", podman: true, exec: f.exec}, s: s, id: "1", internal: "cech-eval-1", outside: "cech-eval-1-out", proxy: "cech-eval-1-proxy", otlp: "cech-eval-1-otlp"}
 }
 
 const claudeRaw = `{"type":"system","subtype":"init","cwd":"/cech/workspace","session_id":"s","skills":["cech-example:cech-example","batch"],"plugins":[{"name":"cech-example","path":"/cech/home/x"}],"mcp_servers":[]}
@@ -317,7 +317,7 @@ func TestFilter(t *testing.T) {
 // capabilities (criteria 15 and 16).
 func TestStartBatch(t *testing.T) {
 	f := &fakeEngine{}
-	e := &Engine{Bin: "podman", Podman: true, exec: f.exec}
+	e := &Engine{bin: "podman", podman: true, exec: f.exec}
 	s := Defaults
 	s.Image = "img@sha256:x"
 	b, err := StartBatch(t.Context(), e, s, "codex", "/sock", t.TempDir())
@@ -406,7 +406,7 @@ func TestRefreshCodexLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &fakeEngine{login: `{"new":true}`}
-	e := &Engine{Bin: "podman", Podman: true, exec: f.exec}
+	e := &Engine{bin: "podman", podman: true, exec: f.exec}
 	s := Defaults
 	s.Image = "img@sha256:x"
 	if err := RefreshCodexLogin(t.Context(), e, s, login, t.TempDir()); err != nil {
@@ -432,7 +432,7 @@ func TestRefreshCodexLogin(t *testing.T) {
 func TestImageID(t *testing.T) {
 	var calls []string
 	held := map[string]bool{"img:local": true}
-	e := &Engine{Bin: "podman", Podman: true, exec: func(_ context.Context, _ []string, _ string, args ...string) ([]byte, []byte, error) {
+	e := &Engine{bin: "podman", podman: true, exec: func(_ context.Context, _ []string, _ string, args ...string) ([]byte, []byte, error) {
 		calls = append(calls, strings.Join(args, " "))
 		image := args[len(args)-1]
 		switch args[0] {
@@ -493,7 +493,7 @@ func TestInstallClaudeCode(t *testing.T) {
 		t.Fatal(werr)
 	}
 	f := &fakeEngine{}
-	e := &Engine{Bin: "podman", Podman: true, exec: f.exec}
+	e := &Engine{bin: "podman", podman: true, exec: f.exec}
 	got, err := InstallClaudeCode(t.Context(), e, s)
 	if err != nil || got != dir {
 		t.Fatalf("InstallClaudeCode = %q, %v; want %q", got, err, dir)

@@ -65,18 +65,23 @@ type Result struct {
 	// Err is why the run counts as one that errors, or nil.
 	Err      error
 	Duration time.Duration
-	Loaded   Loaded
+	Loaded   evals.Loaded
 	// Redactor holds the credentials the run could read, none of which
 	// may appear in what is written of the run; Err and Loaded are
 	// already redacted.
 	Redactor Redactor
 }
 
-// Loaded is what a run's harness loaded (criterion 12).
-type Loaded struct {
-	Plugins    []string `json:"plugins"`
-	Skills     []string `json:"skills"`
-	MCPServers []string `json:"mcp_servers"`
+// RunFile is a run folder's run.json.
+type RunFile struct {
+	// Error is why the run counts as one that errors, without local
+	// paths, or "".
+	Error   string  `json:"error,omitempty"`
+	Seconds float64 `json:"seconds"`
+	Harness string  `json:"harness"`
+	Image   string  `json:"image"`
+	Model   string  `json:"model"`
+	Kind    string  `json:"credential"`
 }
 
 // The folders a run's container mounts, at the placeholders a recording
@@ -185,12 +190,11 @@ func (b *Batch) environment(r Run) []string {
 	if r.Harness == claudeCode {
 		env = append(env,
 			"CLAUDE_CODE_ENABLE_TELEMETRY=1",
+			// Only the logs, as the harness data file's entry
+			// claude-code-run-telemetry probes them.
 			"OTEL_LOGS_EXPORTER=otlp",
-			"OTEL_METRICS_EXPORTER=otlp",
 			"OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf",
 			fmt.Sprintf("OTEL_EXPORTER_OTLP_ENDPOINT=http://%s:%d/%s", otlpHost, otlpPort, r.ID),
-			"OTEL_LOG_TOOL_DETAILS=1",
-			"OTEL_METRIC_EXPORT_INTERVAL=1000",
 			"OTEL_LOGS_EXPORT_INTERVAL=1000",
 			// The folder Claude Code runs from is read-only.
 			"DISABLE_AUTOUPDATER=1",
@@ -269,8 +273,8 @@ func (b *Batch) harnessCommand(r Run) []string {
 // claudeLoaded reads the plugins, skills and MCP servers from the init
 // line of Claude Code's stream-json output, as the harness data file's
 // entry claude-code-run-loaded records.
-func claudeLoaded(raw []byte) Loaded {
-	var l Loaded
+func claudeLoaded(raw []byte) evals.Loaded {
+	var l evals.Loaded
 	for line := range strings.SplitSeq(string(raw), "\n") {
 		var init struct {
 			Type    string   `json:"type"`
@@ -295,11 +299,13 @@ func claudeLoaded(raw []byte) Loaded {
 		l.Skills = init.Skills
 		break
 	}
-	l.sort()
+	sortLoaded(&l)
 	return l
 }
 
-func (l *Loaded) sort() {
+// sortLoaded sorts each list of l, without repeats, and makes a nil one
+// empty.
+func sortLoaded(l *evals.Loaded) {
 	for _, s := range []*[]string{&l.Plugins, &l.Skills, &l.MCPServers} {
 		slices.Sort(*s)
 		*s = slices.Compact(*s)
@@ -313,8 +319,8 @@ func (l *Loaded) sort() {
 // prompt would list and which plugins and MCP servers it has, since
 // codex exec --json names none (criterion 12): the workaround of the
 // harness data file's entry codex-run-loaded.
-func (b *Batch) codexLoaded(ctx context.Context, r Run, mounts []string) (Loaded, error) {
-	var l Loaded
+func (b *Batch) codexLoaded(ctx context.Context, r Run, mounts []string) (evals.Loaded, error) {
+	var l evals.Loaded
 	pi, err := b.container(ctx, r, mounts, "prompt-input", "codex", "debug", "prompt-input", "x")
 	if err != nil {
 		return l, fmt.Errorf("reading what Codex loads: %w", err)
@@ -336,7 +342,7 @@ func (b *Batch) codexLoaded(ctx context.Context, r Run, mounts []string) (Loaded
 	for _, s := range servers {
 		l.MCPServers = append(l.MCPServers, s.Name)
 	}
-	l.sort()
+	sortLoaded(&l)
 	return l, nil
 }
 
@@ -410,14 +416,7 @@ func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte,
 	if err != nil {
 		return err
 	}
-	meta := struct {
-		Error   string  `json:"error,omitempty"`
-		Seconds float64 `json:"seconds"`
-		Harness string  `json:"harness"`
-		Image   string  `json:"image"`
-		Model   string  `json:"model"`
-		Kind    string  `json:"credential"`
-	}{Seconds: res.Duration.Seconds(), Harness: r.Harness, Image: b.s.Image, Model: b.s.Models[r.Harness], Kind: r.Credential.Kind}
+	meta := RunFile{Seconds: res.Duration.Seconds(), Harness: r.Harness, Image: b.s.Image, Model: b.s.Models[r.Harness], Kind: r.Credential.Kind}
 	res.Err = red.Error(res.Err)
 	if res.Err != nil {
 		meta.Error, _ = evals.Scrub(res.Err.Error()).(string)
@@ -427,9 +426,9 @@ func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte,
 		return err
 	}
 	for name, data := range map[string][]byte{
-		"created.txt": []byte(list),
-		"loaded.json": append(loaded, '\n'),
-		"run.json":    append(runJSON, '\n'),
+		"created.txt":    []byte(list),
+		evals.LoadedJSON: append(loaded, '\n'),
+		evals.RunJSON:    append(runJSON, '\n'),
 	} {
 		if werr := out.WriteFile(name, data, 0o600); werr != nil {
 			return werr
