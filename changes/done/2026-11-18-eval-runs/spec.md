@@ -18,7 +18,7 @@ The command's flags, refusals and exit statuses are in the section `cech eval` o
 2. WHEN a bar is unclear, THEN each arm it reads gets five more runs, up to the cap.
    While the budget lasts, the unclear bar whose arms have the fewest runs goes first.
    Among equals, the bar whose plugin and case sort first goes first, and a plugin's bar over its trigger cases goes before its other bars.
-   Test: `cli/internal/evalstats/evalstats_test.go` `TestNext`; `cli/internal/releasecheck/check_test.go` `TestCheckGoodSkill`
+   Test: `cli/internal/releasecheck/check_test.go` `TestSortPending`, `TestCheckGoodSkill`
 3. A bar reads a confidence sequence: a range for a pass rate, or for the difference of two, that holds at the false-alarm rate however often it is read.
    It is the predictable plug-in empirical-Bernstein sequence for outcomes from 0 to 1 (research, How many runs a result needs); a difference pairs the k-th runs of its two arms, and maps their difference, from −1 to 1, onto 0 to 1.
    Test: `cli/internal/evalstats/evalstats_test.go` `TestRateIntervalHolds`, `TestDiffIntervalHolds`, `TestDiffPairsInOrder`, `TestIntervalsNarrow`, `TestNoRuns`
@@ -100,7 +100,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
     Test: `cli/internal/evalchange/evalchange_test.go` `TestChanged`, `TestChangedWithoutFinalRelease`
 23. An arm with the plugin installs it and the plugins it depends on, directly or through others, from `HEAD`'s tree; the `latest-release` arm installs them from the release's tag, and only those the tag holds.
     Every arm takes the case, its fixture and its graders from `HEAD`.
-    Test: `cli/internal/app/evalrun_test.go` `TestStage`; `cli/internal/evalchange/evalchange_test.go` `TestNeeds`, `TestExportRelease`, `TestExportReleaseNamesMissingPlugins`; `cli/internal/evalrun/run_test.go` `TestExecuteClaude`; `cli/internal/releaserun/releaserun_test.go` `TestRunBuildsEachArm`
+    Test: `cli/internal/app/evalrun_test.go` `TestStage`; `cli/internal/evalchange/evalchange_test.go` `TestNeeds`, `TestExportTree`; `cli/internal/evalrun/run_test.go` `TestExecuteClaude`; `cli/internal/releaserun/releaserun_test.go` `TestRunBuildsEachArm`
 
 ### Telemetry
 
