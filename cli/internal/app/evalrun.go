@@ -371,9 +371,9 @@ func retryable(err error) error { return retryableError{err} }
 
 // listen starts the OTLP receiver on a Unix socket in a new temporary
 // folder, which the forwarder of each batch mounts, so no network port
-// of this machine is opened. A socket's path must be short: on macOS the
-// user's cache folder sits under the home folder, deeper than the
-// temporary one, and with a long home folder its path passes the limit.
+// of this machine is opened. A socket's path must be short: on macOS
+// the default temporary folder's path has a fixed length, while the
+// user's cache folder sits under the home folder, whose length varies.
 // It returns the folder and a function that stops the receiver and
 // removes the folder.
 func listen(ctx context.Context, sink *otlpsink.Sink) (string, func(), error) {
