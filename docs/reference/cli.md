@@ -66,7 +66,7 @@ It grades each run by the cases and skills of that tree too, so an edit made whi
 It reads no variable that marks CI, such as `CI` or `GITHUB_ACTIONS`, so it behaves the same on a maintainer's machine and in CI.
 
 It needs Podman or Docker, and prefers Podman; with neither, it exits 3.
-Each run reaches only its harness's hosts, through a proxy on an internal network; this was checked on Podman on Linux with SELinux enforcing, where a run could resolve no other name and its gateway refused a connection on port 22, but not on Docker, macOS or Windows.
+Each run reaches only its harness's hosts, through a proxy on an internal network; so far this is checked only on Podman on Linux, not on Docker, macOS or Windows.
 It runs each harness in the image `CECH_EVAL_IMAGE` names, or else in the image whose digest the CLI holds ([Evals](evals.md#run-results-and-reports)); with neither, it exits 3.
 The CLI holds no digest until the eval image workflow has published one, so until then build the image and name it, as on Podman: `podman build --tag cech-eval:local images/eval/`, then `CECH_EVAL_IMAGE=localhost/cech-eval:local cech eval`.
 It pulls the image if the engine does not hold it, and exits 3 if it cannot, then runs everything by the image's ID, so an image rebuilt under the same name is a new image to it.
@@ -89,12 +89,14 @@ Only one `cech eval` at a time may run on a commit's results; another exits 3.
 A `cech` built with no version keys its runs by the hash of its own binary ([Evals](evals.md#run-results-and-reports)), and exits 3 if it cannot read it.
 
 A harness has no result when it has no credential, when installing Claude Code, refreshing the Codex login, starting its proxy or reading its version fails, when not one of its runs gives a result, or when the runner itself cannot work, such as a run folder it cannot write.
-Its exit status is then:
+
+`cech eval` exits with:
 
 | Status | When |
 | --- | --- |
 | 0 | Every bar passed, no plugin changed, or a `--dry-run` |
 | 1 | A bar failed or has no result, a refusal, a harness with no credential, a runner that cannot work, or an interrupt |
+| 2 | A wrong command line, such as `--plugin` naming no plugin of the marketplace |
 | 3 | A harness with no result because installing Claude Code, refreshing the Codex login, starting its proxy or reading its version failed, or not one of its runs gave a result, while every other harness passed; or no engine, no image, an image it cannot pull, no git checkout, a denied read, a `cech` binary it cannot read, a shallow clone, a results folder or report file it cannot create, or another `cech eval` on the same commit |
 
 When both 1 and 3 apply, it exits 1.
@@ -102,7 +104,8 @@ When both 1 and 3 apply, it exits 1.
 Every container it starts has no capabilities and a limit on processes and memory, and carries the label `cech-eval`, whose value names its batch: the proxy, forwarder and runs of one harness in one `cech eval`.
 An interrupt stops the runs, removes the batch's containers and networks and the folder of each run it stopped, keeps the finished runs, writes no report and exits 1.
 A second interrupt kills `cech eval` at once by its signal, with no exit status of its own.
-It may leave behind the batch's containers and networks, and the folders `cech-eval-*` and `cech-otlp-*` in the temporary folder; the first may hold a copy of the Codex login, so delete both.
+It may leave behind the batch's containers and networks, and the folders `cech-eval-*` and `cech-otlp-*` in the temporary folder, `$TMPDIR` or else `/tmp` on Linux and macOS.
+A `cech-eval-*` folder may hold a copy of the Codex login, so delete these folders too.
 `podman rm --force $(podman ps --all --quiet --filter label=cech-eval)` and `podman network rm $(podman network ls --quiet --filter name=cech-eval-)` remove the containers and networks, and the same commands work with `docker`.
 
 #### Checking the cases

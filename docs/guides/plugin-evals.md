@@ -128,7 +128,7 @@ You make each recording by hand: you run the case's prompt yourself, and save wh
    In the scratch folder, run the case's prompt with `claude -p --output-format stream-json --verbose` or `codex exec --json`, and save the output.
 3. Keep only the lines and keys the check reads, which [Recordings](../reference/evals.md#recordings) lists.
    The recordings in CECH's test marketplace, `cli/internal/app/testdata/eval/complete/`, are valid examples to copy from.
-4. Replace local paths: the scratch folder with `/cech/workspace`, the plugin's folder with `/cech/plugin`, and the harness's home with `/cech/home`.
+4. Replace local paths: the scratch folder with `/cech/workspace`, the plugin's folder with `/cech/plugin`, and your home folder with `/cech/home`.
 5. Save the result as `recordings/<harness>/<recording>/trace.jsonl`, and add `<recording>` to the case's `pass` or `fail` list for that harness.
    If a grader reads files, also copy the scratch folder, as the run left it, to the recording's `workspace/`; [Recordings](../reference/evals.md#recordings) says how to list the files the run created.
 
@@ -138,8 +138,11 @@ For a recording that must fail, use a run that gets the case wrong, or edit a co
 - in a control case, a reply a grader fails, such as one the skill changed;
 - in a trigger case, a run that loads the skill when the case expects `skip`, or does not when it expects `load`.
 
-Once the cases pass the check, the [release check](release-check.md) makes runs in the same form: each run under `evals/results/<commit>/` that did not error, whose `run.json` has no `error`, holds a recording, written with the placeholder paths.
-To record a case again after a change, copy the run's `trace.jsonl`, and any `workspace/` and `created.txt`, to `recordings/<harness>/<recording>/`, and list it under `pass` or `fail`, such as, in a content case, a `with` run under `pass` and a `without` run under `fail`; the check then says if the run gets the other verdict.
+Once the cases pass the check, you can record a case again from the [release check](release-check.md)'s runs instead.
+It saves each run in `evals/results/<commit>/<harness>/<case>/<arm>/<n>/`, or `<n>-rerun/` for the rerun of one that errored, and a run whose `run.json` has no `error` key is already a recording, written with the placeholder paths.
+Copy its `trace.jsonl`, and any `workspace/` and `created.txt`, to `recordings/<harness>/<recording>/`, and list `<recording>` under `pass` or `fail`.
+A run does not record its verdict, so list it where you expect it: a `with` run under `pass` and a `without` run under `fail` in a content case, and in a trigger case, by whether its `trace.jsonl` shows the skill loading, as [Grading a recording](../reference/evals.md#grading-a-recording) describes: under `pass` when that is what the case expects, else under `fail`.
+`cech eval --check` then tells you if a run gets the other verdict.
 
 ## Run the check
 
