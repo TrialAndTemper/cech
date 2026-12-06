@@ -34,8 +34,10 @@ Read on 2026-10-28, with Claude Code 2.1.312 and Codex CLI 0.165.0 installed:
    It may still read its settings in `.cech/<namespace>/<plugin>.toml` ([ADR 17](0017-repository-data-and-state.md)).
 3. **Managed-only skills say so.**
    A skill is managed-only when it cannot do what it claims without reviewer agents, hooks, an MCP server, a dependency or a role binding ([ADR 21](0021-roles.md)).
-   Its `SKILL.md` sets `metadata.cech-managed-only`, and its text says what a copy lacks.
-   `cech validate` requires the mark where the plugin's files show the need; for reviewer agents and role bindings, the author decides.
+   Every `SKILL.md` sets `metadata.cech-managed-only` to `"true"` or `"false"`, quoted since `metadata` holds only strings and bare `true` is a boolean.
+   Managed-only skills explain what a copy lacks.
+   Dependencies, hooks and MCP servers require `"true"`.
+   Authors decide the rest.
 4. **Licence and notices travel with the folder.**
    Each skill folder holds a copy of the root `LICENSE` when the marketplace has one ([ADR 18](0018-generated-files.md) item 2), and its own `NOTICE` when the skill holds third-party text ([ADR 3](0003-licence-and-contributions.md) item 4).
    Both count as assets of the skill ([ADR 11](0011-one-plugin-one-skill.md) item 2).

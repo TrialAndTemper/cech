@@ -1,0 +1,3 @@
+# Agent Skills specification revision of docs/specification.mdx.
+revision = "83021e2be457a9b6679148719c1f6074f0ad975e"
+fields = ["name", "description", "license", "compatibility", "metadata", "allowed-tools"]

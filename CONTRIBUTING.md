@@ -120,6 +120,9 @@ Output that scripts rely on ([the CLI reference](docs/reference/cli.md)) has gol
 It runs no agent; [Evals](docs/reference/evals.md) says what it checks, what an eval folder holds and how a recorded run is trimmed.
 [Write a plugin's evals](docs/guides/plugin-evals.md) walks through making an eval folder and reading the check's result.
 
+`mise run lint:plugins` builds `cech` from the checkout and runs `cech validate` offline as part of `check`.
+Warnings and errors follow the [CLI reference](docs/reference/cli.md#cech-validate).
+
 ### Optional git hooks
 
 The hooks in `scripts/hooks/` run some of the gates before git records a commit:

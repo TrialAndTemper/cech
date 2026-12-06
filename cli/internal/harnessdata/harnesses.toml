@@ -422,3 +422,30 @@ in .codex/config.toml and repeat the prompt dump."""
 expect = "The skill's description appears in the first prompt and is absent after the project disables the plugin."
 unattended = true
 verified = { version = "0.171.0", date = 2026-11-29 }
+
+[codex-root-plugin-manifest]
+harness = "codex"
+kind = "gap"
+summary = "Codex loads a skill from a plugin with an Agent Plugins manifest at its root but leaves out the plugin's hooks."
+workaround = "cech validate rejects plugin.json at the root of a Claude-shaped plugin."
+decision = "ADR 10 item 1"
+probe = """
+In an empty Codex home, install two plugins from a local Claude-shaped \
+marketplace. Give both .claude-plugin/plugin.json, one skill and a \
+SessionStart hook at hooks/hooks.json, and add an Agent Plugins 1.0 \
+manifest at plugin.json to just the second one. Check both skills with \
+codex debug prompt-input hi. Send initialize, initialized and hooks/list \
+over stdio to codex app-server in the project."""
+expect = "Both skills appear in the prompt, but hooks/list reports the first plugin's hook alone."
+unattended = true
+verified = { version = "0.172.0", date = 2026-12-03 }
+
+[[codex-root-plugin-manifest.sources]]
+source = "https://developers.openai.com/plugins/build/plugins"
+read = 2026-11-26
+version = "0.171.0"
+
+[[codex-root-plugin-manifest.sources]]
+source = "codex app-server generate-json-schema"
+read = 2026-11-26
+version = "0.171.0"
