@@ -1,5 +1,5 @@
 name: Proposal
-description: A new skill, a new or changed decision, or another improvement.
+description: A new or changed decision, or another improvement; propose a plugin with the Plugin form.
 labels: [triage, proposal]
 body:
   - type: markdown

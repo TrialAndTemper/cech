@@ -211,6 +211,12 @@ A maintainer then gives it one status label at a time, replacing the last:
 | `todo` | Ready: someone could start without more questions |
 | `in progress` | Someone owns it and is working on it |
 
+A new plugin is proposed with the Plugin form, which proposes its skill too ([ADR 11](docs/adr/0011-one-plugin-one-skill.md)).
+The form asks for a decided design: the skill's rules, the prompts that should and should not load it, and the options rejected; several answers become the plugin's eval cases ([ADR 25](docs/adr/0025-evals.md)).
+Maintainers challenge the design in the issue's comments, and the person who filed it answers there or edits the issue.
+A design not yet decided starts in the Ideas category of [Discussions](https://github.com/TrialAndTemper/cech/discussions/categories/ideas).
+An accepted proposal moves to `todo` only once it names an owner with write access, or the maintainers agree to own the plugin ([ADR 13](docs/adr/0013-attribution.md)); until then it stays in `backlog`, where a maintainer may add `help wanted`.
+
 When an issue is finished, a maintainer removes its status label.
 The pull request that finishes an issue closes it when it merges ([Pull requests](#pull-requests)); a maintainer closes by hand any other issue, such as a settings change, with GitHub's reason (completed, not planned or duplicate) and a comment saying what was done or which issue it duplicates.
 
