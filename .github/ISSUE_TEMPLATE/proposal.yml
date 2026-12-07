@@ -18,7 +18,8 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: What you would change. For a skill based on someone else's work, say whose; for unpublished work, say whether they agree (ADR 3).
+      # ADR 3 items 3 and 4 set what a skill based on someone else's work needs.
+      description: What you would change. For a skill based on someone else's work, say whose; for unpublished work, say whether they agree.
     validations:
       required: true
   - type: textarea

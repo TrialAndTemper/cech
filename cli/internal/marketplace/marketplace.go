@@ -271,9 +271,9 @@ func mustCategories(src string) []Category {
 // with no -- and no - at the end.
 var nameForm = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
-// nameRule states the form for an error message.
+// nameRule states the form of ADR 12 item 3 for an error message.
 const nameRule = "use a-z, 0-9 and single hyphens, start with a letter, end with a letter or digit, " +
-	"at most 64 characters (ADR 12 item 3)"
+	"at most 64 characters"
 
 // isName reports whether s has the form of a plugin name, which has at
 // most 64 characters.
@@ -377,7 +377,8 @@ func inspect(fsys fs.FS, command string, keepRejected bool) (*Marketplace, error
 				errs = append(errs, &PathError{p.Dir(), fmt.Errorf("%q is not a valid plugin name: %s", name, nameRule)})
 				rejected = true
 			} else if other, ok := seen[name]; ok {
-				errs = append(errs, &PathError{p.Dir(), fmt.Errorf("%s already has the name %q, and plugin names are unique (ADR 12)", other, name)})
+				// A plugin name is unique across the categories (ADR 12 item 2).
+				errs = append(errs, &PathError{p.Dir(), fmt.Errorf("%s already has the name %q, and plugin names are unique", other, name)})
 				rejected = true
 			} else {
 				seen[name] = p.Dir()
@@ -438,7 +439,7 @@ func (d Data) check(meta toml.MetaData) error {
 	case !isName(d.Namespace):
 		return fmt.Errorf("namespace %q is not a valid name: %s", d.Namespace, nameRule)
 	case versionEnd.MatchString(d.Namespace):
-		return fmt.Errorf("namespace %q ends in a version, which a release adds (ADR 17 item 7)", d.Namespace)
+		return fmt.Errorf("namespace %q ends in a version, which a release adds", d.Namespace)
 	case d.Description == "":
 		return errors.New("description is missing")
 	case d.Owner.Name == "":
@@ -450,7 +451,7 @@ func (d Data) check(meta toml.MetaData) error {
 		// The file is CECH's own.
 		switch {
 		case d.Namespace != "cech":
-			return fmt.Errorf("namespace is %q, but a file without cech is CECH's, whose namespace is cech (ADR 17 item 7)", d.Namespace)
+			return fmt.Errorf("namespace is %q, but a file without cech is CECH's, whose namespace is cech", d.Namespace)
 		case meta.IsDefined("categories"):
 			return errors.New("categories is out of place: only an extension, with a cech key, adds categories")
 		case meta.IsDefined("terms"):
@@ -461,9 +462,11 @@ func (d Data) check(meta toml.MetaData) error {
 	switch {
 	case !release.MatchString(d.CECH):
 		return fmt.Errorf("cech is %q, not a CECH release as X.Y.Z or X.Y.Z-rc.N", d.CECH)
+	// The namespace cech and the prefix cech- are CECH's (ADR 12 item 5).
 	case d.Namespace == "cech" || strings.HasPrefix(d.Namespace, "cech-"):
-		return fmt.Errorf("namespace %q is reserved for CECH (ADR 12 item 5)", d.Namespace)
+		return fmt.Errorf("namespace %q is reserved for CECH", d.Namespace)
 	}
+	// An extension adds none of CECH's categories (ADR 12 item 1).
 	if err := checkCategories(d.Categories, CECHCategories); err != nil {
 		return err
 	}
@@ -480,9 +483,9 @@ func checkRoles(rs []Role, prefix string) error {
 		case !isName(r.Name):
 			return fmt.Errorf("roles[%d].name %q is not a valid name: %s", i, r.Name, nameRule)
 		case strings.HasPrefix(r.Name, "cech-"):
-			return fmt.Errorf("roles[%d].name %q starts with cech-, which no role name does (ADR 21 item 2)", i, r.Name)
+			return fmt.Errorf("roles[%d].name %q starts with cech-, which no role name does", i, r.Name)
 		case !strings.HasPrefix(r.Name, prefix):
-			return fmt.Errorf("roles[%d].name %q does not start with %s, as an extension's roles do (ADR 21 item 2)", i, r.Name, prefix)
+			return fmt.Errorf("roles[%d].name %q does not start with %s, as an extension's roles do", i, r.Name, prefix)
 		case seen[r.Name]:
 			return fmt.Errorf("roles[%d].name %q is already defined", i, r.Name)
 		case r.Means == "":
@@ -502,7 +505,7 @@ func checkCategories(cs, taken []Category) error {
 		case !isName(c.Name):
 			return fmt.Errorf("categories[%d].name %q is not a valid name: %s", i, c.Name, nameRule)
 		case slices.ContainsFunc(taken, func(t Category) bool { return t.Name == c.Name }):
-			return fmt.Errorf("categories[%d].name %q is one of CECH's categories (ADR 12 item 1)", i, c.Name)
+			return fmt.Errorf("categories[%d].name %q is one of CECH's categories", i, c.Name)
 		case seen[c.Name]:
 			return fmt.Errorf("categories[%d].name %q is already added", i, c.Name)
 		case c.Holds == "":

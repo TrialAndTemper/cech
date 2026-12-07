@@ -150,7 +150,7 @@ func TestBuildReleaseOnPreRelease(t *testing.T) {
 		code    int
 		stderr  string
 	}{
-		{"0.2.0", ExitFailure, `cech: data/marketplace.toml: cech is "0.2.0-rc.1", a pre-release, but final release 0.2.0 must build on a final CECH release (ADR 14 item 5)` + "\n"},
+		{"0.2.0", ExitFailure, `cech: data/marketplace.toml: cech is "0.2.0-rc.1", a pre-release, but final release 0.2.0 must build on a final CECH release` + "\n"},
 		{"0.2.0-rc.1", ExitOK, ""},
 	} {
 		t.Run(tt.release, func(t *testing.T) {
@@ -388,19 +388,19 @@ func TestBuildErrors(t *testing.T) {
 		},
 		{
 			"namespace ending in a version", replaceIn(data, `namespace = "acme"`, `namespace = "acme-1-4-0"`),
-			[]string{`data/marketplace.toml: namespace "acme-1-4-0" ends in a version, which a release adds (ADR 17 item 7)`},
+			[]string{`data/marketplace.toml: namespace "acme-1-4-0" ends in a version, which a release adds`},
 		},
 		{
 			"namespace ending in a pre-release", replaceIn(data, `namespace = "acme"`, `namespace = "acme-1-4-0-rc-2"`),
-			[]string{`data/marketplace.toml: namespace "acme-1-4-0-rc-2" ends in a version, which a release adds (ADR 17 item 7)`},
+			[]string{`data/marketplace.toml: namespace "acme-1-4-0-rc-2" ends in a version, which a release adds`},
 		},
 		{
 			"extension namespace reserved for CECH", replaceIn(data, `namespace = "acme"`, `namespace = "cech-acme"`),
-			[]string{`data/marketplace.toml: namespace "cech-acme" is reserved for CECH (ADR 12 item 5)`},
+			[]string{`data/marketplace.toml: namespace "cech-acme" is reserved for CECH`},
 		},
 		{
 			"extension namespace cech", replaceIn(data, `namespace = "acme"`, `namespace = "cech"`),
-			[]string{`data/marketplace.toml: namespace "cech" is reserved for CECH (ADR 12 item 5)`},
+			[]string{`data/marketplace.toml: namespace "cech" is reserved for CECH`},
 		},
 		{
 			"no description", replaceIn(data, `description = "Acme's agent skills, built on CECH"`, ""),
@@ -412,7 +412,7 @@ func TestBuildErrors(t *testing.T) {
 		},
 		{
 			"no cech key and another namespace", replaceIn(data, `cech = "0.1.0"`+"\n", ""),
-			[]string{`data/marketplace.toml: namespace is "acme", but a file without cech is CECH's, whose namespace is cech (ADR 17 item 7)`},
+			[]string{`data/marketplace.toml: namespace is "acme", but a file without cech is CECH's, whose namespace is cech`},
 		},
 		{
 			"categories in CECH's own file", cechOwn,
@@ -428,7 +428,7 @@ func TestBuildErrors(t *testing.T) {
 		},
 		{
 			"category one of CECH's", replaceIn(data, `name = "brand"`, `name = "tool"`),
-			[]string{`data/marketplace.toml: categories[0].name "tool" is one of CECH's categories (ADR 12 item 1)`},
+			[]string{`data/marketplace.toml: categories[0].name "tool" is one of CECH's categories`},
 		},
 		{
 			"category added twice", appendTo(data, "\n[[categories]]\nname = \"brand\"\nholds = \"Again\"\n"),
@@ -444,11 +444,11 @@ func TestBuildErrors(t *testing.T) {
 		},
 		{
 			"role named as CECH's", replaceIn(data, `name = "acme-tracker"`, `name = "cech-tracker"`),
-			[]string{`data/marketplace.toml: roles[0].name "cech-tracker" starts with cech-, which no role name does (ADR 21 item 2)`},
+			[]string{`data/marketplace.toml: roles[0].name "cech-tracker" starts with cech-, which no role name does`},
 		},
 		{
 			"role without the namespace", replaceIn(data, `name = "acme-tracker"`, `name = "tracker"`),
-			[]string{`data/marketplace.toml: roles[0].name "tracker" does not start with acme-, as an extension's roles do (ADR 21 item 2)`},
+			[]string{`data/marketplace.toml: roles[0].name "tracker" does not start with acme-, as an extension's roles do`},
 		},
 		{
 			"role defined twice", appendTo(data, "\n[[roles]]\nname = \"acme-tracker\"\nmeans = \"Again\"\n"),
@@ -489,7 +489,7 @@ func TestBuildErrors(t *testing.T) {
 		},
 		{
 			"category folder not a name", move("plugins/tool", "plugins/Tools"),
-			[]string{`plugins/Tools: "Tools" is not a valid category name: use a-z, 0-9 and single hyphens, start with a letter, end with a letter or digit, at most 64 characters (ADR 12 item 3)`},
+			[]string{`plugins/Tools: "Tools" is not a valid category name: use a-z, 0-9 and single hyphens, start with a letter, end with a letter or digit, at most 64 characters`},
 		},
 		{
 			"category folder over 64 characters", move("plugins/tool", "plugins/"+strings.Repeat("t", 65)),
@@ -497,11 +497,11 @@ func TestBuildErrors(t *testing.T) {
 		},
 		{
 			"plugin folder not a name", move("plugins/tool/acme-git", "plugins/tool/acme--git"),
-			[]string{`plugins/tool/acme--git: "acme--git" is not a valid plugin name: use a-z, 0-9 and single hyphens, start with a letter, end with a letter or digit, at most 64 characters (ADR 12 item 3)`},
+			[]string{`plugins/tool/acme--git: "acme--git" is not a valid plugin name: use a-z, 0-9 and single hyphens, start with a letter, end with a letter or digit, at most 64 characters`},
 		},
 		{
 			"two plugins with one name", copyDir("plugins/tool/acme-git", "plugins/workflow/acme-git"),
-			[]string{`plugins/workflow/acme-git: plugins/tool/acme-git already has the name "acme-git", and plugin names are unique (ADR 12)`},
+			[]string{`plugins/workflow/acme-git: plugins/tool/acme-git already has the name "acme-git", and plugin names are unique`},
 		},
 		{"no plugin.json", remove(manifest), []string{manifest + ": not found"}},
 		{

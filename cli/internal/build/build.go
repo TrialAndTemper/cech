@@ -40,8 +40,9 @@ const DevVersion = "0.0.0-dev"
 func Outputs(m *marketplace.Marketplace, release string) ([]Output, error) {
 	name, version := m.Data.Namespace, DevVersion
 	if release != "" {
+		// A final release builds on a final CECH release (ADR 14 item 5).
 		if !marketplace.IsPreRelease(release) && marketplace.IsPreRelease(m.Data.CECH) {
-			return nil, fmt.Errorf("%s: cech is %q, a pre-release, but final release %s must build on a final CECH release (ADR 14 item 5)",
+			return nil, fmt.Errorf("%s: cech is %q, a pre-release, but final release %s must build on a final CECH release",
 				marketplace.DataFile, m.Data.CECH, release)
 		}
 		name, version = marketplace.CatalogueName(m.Data.Namespace, release), release
