@@ -160,3 +160,5 @@ No other status is used.
 
 A minor release of the CLI may add fields to a JSON object.
 Removing a field, renaming it or changing its meaning, and changing what an exit status means, is a breaking change ([ADR 24](../adr/0024-what-a-version-change-means.md)).
+The wording of a message or finding, in text output or in a string of a JSON object, is not part of the CLI's surface and may change in any release.
+A script relies on the exit status and the fields of the JSON object instead.
