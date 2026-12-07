@@ -367,8 +367,9 @@ main() {
     *) die "unknown mode: ${MODE}" ;;
   esac
 
+  # ADR 6 sets the message format; CONTRIBUTING.md describes it.
   if [ "${FOUND}" != 0 ]; then
-    echo "commits: findings; see ADR 6 for the message format" >&2
+    echo "commits: findings; see CONTRIBUTING.md for the message format" >&2
     exit 1
   fi
   echo "commits: ok"

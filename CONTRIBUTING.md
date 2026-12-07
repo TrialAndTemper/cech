@@ -144,6 +144,9 @@ They save a round trip to CI, but they are a convenience: CI is the authority, a
 - Exported Go declarations need doc comments, except test entry points and methods on unexported receiver types; comments on unexported declarations are optional.
   A function or method's comment starts with its name and explains what it returns or does, following [Go Doc Comments](https://go.dev/doc/comment#func).
   Refer to each parameter or named result by name when its meaning is not clear from the signature alone.
+- Keep CLI messages and other user-facing text, such as a gate's findings, task descriptions and issue forms, free of ADR citations: the reader may have no copy of the ADRs.
+  Cite the ADR and its item in a comment next to the message instead.
+  A message whose subject is an ADR, such as a finding of `mise run lint:adr` on a link to a later ADR, may name that ADR.
 - Shell scripts are POSIX sh that runs under dash, macOS sh and Git Bash, and pass shellcheck and shfmt.
   A change to a gate script comes with a test in `test/` for each way the gate could pass when it should fail, such as a lost finding or a skipped check, where review would likely miss it: most such faults lie outside the diff, after a tool bump, on another platform or on the staged tree.
   A comment on each case names the way it guards, and the case runs the script, task or config file that could let the gate pass, not the tool on its own.

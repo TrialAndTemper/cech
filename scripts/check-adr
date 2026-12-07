@@ -107,7 +107,8 @@ COUNT='
       return col
     }
     # links(s, line, status): report each link to an ADR file in s that
-    # breaks the links rule; the status line, line 3, may point forward.
+    # breaks the links rule of ADR 1 item 6; the status line, line 3, may
+    # point forward.
     function links(s, line, status, m, text, num) {
       while (match(s, /\[[^]]*\]\([0-9][0-9][0-9][0-9]-[^) \t#]*\.md(#[^)]*)?\)/)) {
         m = substr(s, RSTART, RLENGTH)
@@ -118,7 +119,7 @@ COUNT='
           printf "link %d: the text \"%s\" names another ADR than the file it links to, ADR %d\n", line, text, num
         }
         if (num > self && !status) {
-          printf "link %d: links to ADR %d, a later ADR (ADR 1 item 6)\n", line, num
+          printf "link %d: links to ADR %d, a later ADR\n", line, num
         }
       }
     }
@@ -274,8 +275,9 @@ main() {
       sed -n "s|^link \\([0-9]*\\): |adr: ${f}:\\1: |p" "${SCRATCH}/count" >&2
       status=1
     fi
+    # The length limit of ADR 1 item 6.
     if [ "${words}" -ge "${LIMIT}" ]; then
-      printf 'adr: %s: %s words of prose outside code blocks; keep it under %s (ADR 1 item 6)\n' \
+      printf 'adr: %s: %s words of prose outside code blocks; keep it under %s\n' \
         "${f}" "${words}" "${LIMIT}" >&2
       status=1
     fi
@@ -283,8 +285,9 @@ main() {
   [ "${n}" -gt 0 ] || die "no ADR found in docs/adr/"
 
   index=docs/adr/README.md
+  # The index of ADR 1 item 7.
   if [ ! -f "${index}" ]; then
-    printf 'adr: %s: no index of the ADRs (ADR 1 item 7)\n' "${index}" >&2
+    printf 'adr: %s: no index of the ADRs\n' "${index}" >&2
     status=1
     index=/dev/null
   fi

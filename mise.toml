@@ -62,8 +62,9 @@ depends = ["terms", "lint", "format:check", "docs:check", "test", "build:check"]
 description = "Fail if a file that cech build generates differs from its sources"
 run = "scripts/check-go build"
 
+# The commit message gate of ADR 6.
 [tasks.commits]
-description = "Commit message gate (ADR 6); mise run commits -- --help lists its modes"
+description = "Commit message gate; mise run commits -- --help lists its modes"
 run = "scripts/check-commits"
 
 [tasks."docs:check"]
@@ -127,8 +128,9 @@ run = "scripts/check-go validate"
 description = "shellcheck, and the rules for each kind of shell file"
 run = "scripts/check-shell lint"
 
+# The term check of ADR 4.
 [tasks.terms]
-description = "Term check (ADR 4); mise run terms -- --help lists its modes"
+description = "Term check; mise run terms -- --help lists its modes"
 run = "scripts/check-terms"
 
 [tasks.test]

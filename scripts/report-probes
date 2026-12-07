@@ -111,10 +111,11 @@ main() {
     fi
     case "${result}" in
       differs)
+        # A result that differs opens an issue (ADR 9 item 4).
         report "harness probe: ${entry} gives another result" \
           "The probe of ${entry} in cli/internal/harnessdata/harnesses.toml gave a result other than its expect on ${harness} ${version}: ${url}
 
-Run scripts/probes/${entry} on that version and read the entry: a behaviour CECH relies on changed, or a gap closed (ADR 9 item 4). Then update the entry and the code that names it, or the probe." \
+Run scripts/probes/${entry} on that version and read the entry: a behaviour CECH relies on changed, or a gap closed. Then update the entry and the code that names it, or the probe." \
           triage bug portability
         reported=$((reported + 1))
         ;;
