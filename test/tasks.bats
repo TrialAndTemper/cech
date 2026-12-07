@@ -242,7 +242,7 @@ commit_with_hooks() {
   # its own and checks that git sees the cases' author there.
   local caller="${BATS_TEST_TMPDIR}/caller" suite="${BATS_TEST_TMPDIR}/probe.bats"
   git init -q "${caller}"
-  printf 'load %s\n' "${SRC}/test/helpers" > "${suite}"
+  printf 'load %q\n' "${SRC}/test/helpers" > "${suite}"
   cat >> "${suite}" << 'EOF'
 setup_file() { setup_suite_env; }
 @test "probe" {
