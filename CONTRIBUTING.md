@@ -12,7 +12,7 @@ A change that fits the accepted ADRs needs no new one.
 A new or reversed decision, or a change that adds repo-wide machinery such as a command, a hook or a file format, needs a new ADR or a change to an accepted one ([ADR 1](docs/adr/0001-record-architecture-decisions.md)).
 An ADR holds no detail such as keys, flags and messages: a change to such detail edits its reference page, or has a spec in `changes/`, with a test for each rule, as [changes/README.md](changes/README.md) explains.
 For a larger change, open an issue first so we can agree on the approach.
-Ask questions in [Discussions](https://github.com/TrialAndTemper/cech/discussions); issues are for bugs and proposals.
+Ask questions and share ideas in [Discussions](https://github.com/TrialAndTemper/cech/discussions); issues are for bugs and proposals.
 
 By contributing you agree that your work is licensed under the licence of the files it adds or changes: MIT unless a file or folder says otherwise ([ADR 3](docs/adr/0003-licence-and-contributions.md)).
 Text copied or adapted from another project needs a licence that [ADR 3](docs/adr/0003-licence-and-contributions.md) item 4 accepts (permissive, not copyleft), and so does a Go module the CLI builds in.
@@ -194,6 +194,7 @@ Please use a personal address, not one from your employer.
 
 ## Issues
 
+Issues are for bugs and for proposals whose form you can fill in; an idea not yet ready for a proposal form goes to the Ideas category of [Discussions](https://github.com/TrialAndTemper/cech/discussions/categories/ideas).
 A new issue gets `triage` and its kind, `bug` or `proposal`, from its form.
 A maintainer then gives it one status label at a time, replacing the last:
 

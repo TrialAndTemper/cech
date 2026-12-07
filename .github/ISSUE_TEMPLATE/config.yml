@@ -1,10 +1,13 @@
-# Issue forms only; questions go to Discussions, and security reports
-# through SECURITY.md.
+# Issue forms only; questions and ideas go to Discussions, and security
+# reports through SECURITY.md.
 blank_issues_enabled: false
 contact_links:
   - name: Ask a question
-    url: https://github.com/TrialAndTemper/cech/discussions
-    about: Ask and discuss in Discussions; issues are for bugs and proposals.
+    url: https://github.com/TrialAndTemper/cech/discussions/categories/q-a
+    about: Ask in the Q&A category of Discussions; issues are for bugs and for proposals whose form you can fill in.
+  - name: Share an idea
+    url: https://github.com/TrialAndTemper/cech/discussions/categories/ideas
+    about: Not ready to fill in a proposal form? Start in the Ideas category of Discussions.
   - name: Report a security vulnerability
     url: https://github.com/TrialAndTemper/cech/security/policy
     about: Report it privately, as the security policy explains, not in an issue.
