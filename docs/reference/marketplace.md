@@ -38,6 +38,7 @@ A plugin, skill, category, role or namespace name:
 
 Such a name is valid in both harnesses and in Agent Skills.
 `cech build` rejects, and names, a category or plugin folder whose name breaks these rules.
+A plugin name is unique in the marketplace: `cech build` rejects two plugins with the same name, even in different categories.
 
 ## Categories
 
