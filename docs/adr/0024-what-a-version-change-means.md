@@ -19,7 +19,7 @@ A skill has none of its own: it is text an agent follows, so what it promises mu
    - the names of its plugins;
    - the roles it defines and what each means ([ADR 21](0021-roles.md) item 2);
    - the settings each skill reads in `.cech/` ([ADR 17](0017-repository-data-and-state.md) item 2);
-   - what each skill's description says it does, on both harnesses ([ADR 10](0010-claude-code-and-codex-from-one-source.md) item 4).
+   - what each skill's description says it does, on every harness CECH supports ([ADR 10](0010-claude-code-and-codex-from-one-source.md) item 4).
 3. **The CLI's surface** is what users, scripts, extensions and plugins rely on:
    - its commands, flags and exit statuses, and the output that [ADR 15](0015-the-cech-cli.md) item 5 makes a contract;
    - the formats of the files it reads and writes, such as `.cech/config.toml` and `data/marketplace.toml`;

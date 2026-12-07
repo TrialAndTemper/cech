@@ -6,7 +6,7 @@
 
 ## Context
 
-A skill's claims must hold on both harnesses ([ADR 10](0010-claude-code-and-codex-from-one-source.md) item 4).
+A skill's claims must hold on every harness CECH supports ([ADR 10](0010-claude-code-and-codex-from-one-source.md) item 4).
 Evals serve CECH and every extension, which reuses CECH's tooling ([ADR 8](0008-a-marketplace-you-extend-not-fork.md) item 4).
 An agent learns of a skill from its description and from routing rows in `AGENTS.md` files.
 A task the skill should not change exposes a runner or grader that credits the skill with an effect it does not have.
@@ -36,12 +36,12 @@ Checked on 2026-10-29 with Claude Code 2.1.312 and Codex CLI 0.165.0:
    - the cases, each a prompt and a `cech.toml` with its graders, in CECH's own format ([ADR 17](0017-repository-data-and-state.md) items 5 and 6), with no promise that another tool reads it.
 3. **Each plugin has at least** one content case, one control case, three trigger cases that should load the skill (one avoiding the description's words), and three that should not (one a near miss: close to the skill's subject but outside it).
 4. **Graders are checked offline.**
-   Each content and control case has a deterministic grader of the reply or the files, which works on both harnesses.
+   Each content and control case has a deterministic grader of the reply or the files, which works on every harness.
    A grader may run a script on the files a run wrote, for formats such as `.docx` that a text grader cannot read.
    For each harness, each case keeps a recorded run that must pass and one that must fail, holding no local paths, session ids or account data.
 5. **The eval gate** is `cech eval --check`, a merge gate ([ADR 5](0005-gates-and-tool-pins.md) item 5) that runs no agent and checks items 2 to 4.
 6. **The runner.**
-   `cech eval` drives both harnesses itself ([ADR 8](0008-a-marketplace-you-extend-not-fork.md) item 4), as [ADR 9](0009-native-harness-features-first.md) item 1 allows where the native tool falls short.
+   `cech eval` drives each harness itself ([ADR 8](0008-a-marketplace-you-extend-not-fork.md) item 4), as [ADR 9](0009-native-harness-features-first.md) item 1 allows where the native tool falls short.
    It installs the plugin natively in its arm only, out of the other arm's reach.
    An error makes a run "no result", not a fail.
 

@@ -44,7 +44,7 @@ With the choice in a generated `.cech/roles.toml` that the release-notes skill p
 
 ## Consequences
 
-- Each skill that uses a role is evaluated with and without its bindings, on both harnesses.
+- Each skill that uses a role is evaluated with and without its bindings, on every harness.
 - Most projects list no bindings in `.cech/config.toml`.
 - Extension skills can fill CECH's roles, so they plug into CECH skills that never name them.
 

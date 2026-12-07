@@ -71,4 +71,4 @@ Words the ADRs use, in short:
 24. [What a version change means](0024-what-a-version-change-means.md)
     - What each kind of release may change, for the catalogue and the CLI.
 25. [Evals](0025-evals.md)
-    - Eval cases beside each plugin, an offline gate on them, and the runner that drives both harnesses.
+    - Eval cases beside each plugin, an offline gate on them, and the runner that drives each harness.
