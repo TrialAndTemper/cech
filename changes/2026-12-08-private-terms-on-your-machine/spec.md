@@ -5,21 +5,21 @@ The private tier of the term check runs only on a contributor's own machine, fro
 ## Acceptance criteria
 
 1. IF `CECH_PRIVATE_TERMS` is set, even to an empty value, but names no file, THEN the check exits 2 and says so.
-   Test: to be written
+   Test: `test/terms.bats` "a missing named list stops the check"
 2. WHEN `CECH_PRIVATE_TERMS` is unset and `.private/denylist.txt` is absent, THEN the check skips the private tier, says so, and takes its exit status from the public tiers alone.
-   Test: to be written
+   Test: `test/terms.bats` "no list skips only the private tier"
 3. WHEN a maintainer runs the commands in [CONTRIBUTING.md](../../CONTRIBUTING.md#for-maintainers) before queueing a pull request, THEN the private tier scans that pull request's commits, and each hit in them names its commit.
-   Test: to be written
+   Test: `test/terms.bats` "private term added then removed, in a range"; by hand on 2026-12-08: the commands, run on an open pull request with a test list, reported hits by rule and commit, never the term, and with a list path that names no file stopped with exit 2.
 4. WHEN a push runs the `pre-push` hook, THEN the check reads git's hook input and scans only what the push sends: each ref's commits, the name it gets on the remote, and the messages of the tags it sends; see [the term check](../../docs/reference/term-check.md#what-it-scans).
-   Test: to be written
+   Test: `test/terms.bats` "push mode scans only what the push sends", "push mode checks the name a ref gets on the remote" and "push mode checks the message of a tag it sends"
 5. WHEN a push sends a ref the remote has, and this clone has the remote's tip of it, THEN the check scans the commits since that tip, each ref's range on its own, and a hit in any ref stops the whole push.
-   Test: to be written
+   Test: `test/tasks.bats` "pre-push hook blocks a private term in an updated branch" and "pre-push hook checks every ref of a push"; `test/terms.bats` "push mode scans each ref's range on its own"
 6. WHEN a push sends a ref the remote lacks, or one whose remote tip this clone lacks, THEN the check scans the commits missing from the remote's `main`, or every commit of the ref if the clone has no copy of that `main`.
-   Test: to be written
+   Test: `test/tasks.bats` "pre-push hook blocks a private term in a new branch"; `test/terms.bats` "push mode falls back to the remote's main for an unknown tip"; by hand on 2026-12-08: a push of this branch to a new bare repository by path, with a test list matching a phrase in the branch's commit message, checked the whole history in under two seconds and stopped the push.
 7. WHEN a push deletes a ref, THEN the check scans nothing for it.
-   Test: to be written
+   Test: `test/terms.bats` "push mode skips a deleted ref"
 8. IF the hook input names an object the clone cannot read, THEN the check exits 2 and the push stops.
-   Test: to be written
+   Test: `test/terms.bats` "push mode stops on an object it cannot read"
 
 ## Out of scope
 

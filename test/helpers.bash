@@ -22,7 +22,8 @@ SRC=$(cd -- "${BATS_TEST_DIRNAME}/.." && pwd)
 # a case at the calling repository. The author and committer variables,
 # which git also exports to hooks, would override the cases' identity.
 # CECH_RANGE, which CI sets for the gates, would change the gates' default
-# mode.
+# mode. An empty XDG_CONFIG_HOME keeps a contributor's own private term
+# list out of the term check.
 setup_suite_env() {
   local v
   for v in $(git rev-parse --local-env-vars) GIT_NAMESPACE \
@@ -31,6 +32,8 @@ setup_suite_env() {
     unset "${v}"
   done
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export XDG_CONFIG_HOME="${BATS_FILE_TMPDIR}/config"
+  mkdir -p -- "${XDG_CONFIG_HOME}"
 }
 
 # download_go_modules: from setup_file, fill the module cache with the

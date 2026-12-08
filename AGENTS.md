@@ -25,7 +25,7 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
   The notice for text in a skill goes in the skill folder's `NOTICE`; any other goes in the root `NOTICE`.
 - ADR evidence cites tree files, dates and the versions of harnesses and tools, never pull request or issue numbers, so each ADR stands alone.
 - Commit messages and other published text link only to public, lasting pages, never to an agent session or a page that needs a login ([ADR 6](docs/adr/0006-change-record.md)).
-- Push, open a pull request, or merge or queue one only when a person asks.
+- Push, open a pull request, or merge or queue one only when a person asks; run the private term tier before each push ([CONTRIBUTING.md](CONTRIBUTING.md#a-private-term-list)) and before queueing ([For maintainers](CONTRIBUTING.md#for-maintainers)).
 
 ## Routing
 
@@ -43,7 +43,7 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 | A Go dependency, with its reason on its line | `cli/go.mod` | [ADR 16](docs/adr/0016-building-the-cech-cli.md) item 1 |
 | A public term rule or an allowlisted email address | `checks/terms/` | [ADR 4](docs/adr/0004-vendor-neutrality.md) |
 | A tool pin or a task, then `mise lock` for a pin | `mise.toml` | [ADR 5](docs/adr/0005-gates-and-tool-pins.md) for a pin, [ADR 5](docs/adr/0005-gates-and-tool-pins.md) item 1 for a task |
-| A CI step that is not a gate task, such as the private term tier; a new gate is a task in `check:os` once what it checks exists | `.github/workflows/ci.yml` | [ADR 5](docs/adr/0005-gates-and-tool-pins.md) items 1, 5 and 6 |
+| A CI step that is not a gate task; a new gate is a task in `check:os` once what it checks exists | `.github/workflows/ci.yml` | [ADR 5](docs/adr/0005-gates-and-tool-pins.md) items 1, 5 and 6 |
 | A check that reports or runs on a schedule but never blocks a merge | `.github/workflows/` | [ADR 5](docs/adr/0005-gates-and-tool-pins.md) items 6 and 7 |
 | The approval diff comment's script `approval-diff`, with its cases in `test/approval.bats` | `scripts/approval-diff` | [ADR 6](docs/adr/0006-change-record.md) item 5, [the diff comment](docs/reference/approval-diff.md) |
 | The script `approval-comment` that posts the approval diff comment, with its option cases in `test/approval.bats` and the hand check the page describes | `scripts/approval-comment` | [ADR 6](docs/adr/0006-change-record.md) item 5, [the diff comment](docs/reference/approval-diff.md#how-it-runs) |

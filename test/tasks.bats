@@ -5,12 +5,12 @@
 # gate tests, each case guards a way a gate task or a hook could pass
 # when it should fail, where review would likely miss it, and says
 # which: most are a tool bump that changes what a gate sees, or a hook,
-# which checks the staged tree. The other ways, such as a task whose
-# command changes in mise.toml, or the line in ci.yml that runs
-# commits, show in the diff and were checked by hand; the one exception
-# is the line in ci.yml that runs check:os, which the case that guards
-# mise also runs. The vuln task never blocks a merge (ADR 16 item 3), so
-# it has no case.
+# which checks the staged tree or, for pre-push, what a push sends. The
+# other ways, such as a task whose command changes in mise.toml, or the
+# line in ci.yml that runs commits, show in the diff and were checked
+# by hand; the one exception is the line in ci.yml that runs check:os,
+# which the case that guards mise also runs. The vuln task never blocks
+# a merge (ADR 16 item 3), so it has no case.
 #
 # Requires: mise and bats (run it with `mise run test`), git >= 2.28
 # (init -b), and what the gates require.
@@ -289,6 +289,57 @@ EOF
   commit_with_hooks -m "docs: add note for ABC-123"
   assert_status 1
   assert_output_has "tracker-key"
+}
+
+# push_with_hooks <branch>: push a branch to a bare remote through
+# scripts/hooks.
+push_with_hooks() {
+  run g -c core.hooksPath=scripts/hooks push -q origin "$1"
+  refute_output_has "${SECRET}"
+}
+
+# add_remote: give the case a bare remote that holds main.
+add_remote() {
+  git init -q --bare "${BATS_TEST_TMPDIR}/remote.git"
+  g remote add origin "${BATS_TEST_TMPDIR}/remote.git"
+  g push -q origin main
+}
+
+# Guards the hook scanning nothing for a branch the remote lacks, as on
+# the first push of a pull request's branch.
+@test "pre-push hook blocks a private term in a new branch" {
+  add_remote
+  g switch -q -c topic
+  g commit -q --allow-empty -m "docs: add note on ${SECRET}"
+  push_with_hooks topic
+  assert_status 1
+  assert_output_has "private-term-1"
+}
+
+# Guards the hook scanning the wrong side of the remote's tip for a
+# branch the remote already has.
+@test "pre-push hook blocks a private term in an updated branch" {
+  add_remote
+  g switch -q -c topic
+  g commit -q --allow-empty -m "docs: add note"
+  g push -q origin topic
+  g commit -q --allow-empty -m "docs: add note on ${SECRET}"
+  push_with_hooks topic
+  assert_status 1
+  assert_output_has "private-term-1"
+}
+
+# Guards the term check reading the rest of the hook's input, which
+# would leave every ref after the first unchecked.
+@test "pre-push hook checks every ref of a push" {
+  add_remote
+  g branch clean
+  g switch -q -c topic
+  g commit -q --allow-empty -m "docs: add note on ${SECRET}"
+  run g -c core.hooksPath=scripts/hooks push -q origin clean topic
+  refute_output_has "${SECRET}"
+  assert_status 1
+  assert_output_has "private-term-1"
 }
 
 # Guards a change to check-shell or staged-tree after which check-shell

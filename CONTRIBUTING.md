@@ -77,7 +77,6 @@ GITHUB_TOKEN=$(gh auth token) mise run docs:check
 With a token, lychee checks only that a GitHub repository exists, not the file or heading a link names.
 
 CI runs the gates on every pull request and every push to `main`: `mise run check:os`, every gate but `commits`, on Linux, macOS and Windows, and `commits` once on Linux, in its own job.
-It also runs the private term tier where its secret reaches.
 A new gate goes into `check:os` in `mise.toml`; the workflow needs no change.
 A pull request merges only when CI passes.
 
@@ -125,14 +124,14 @@ Warnings and errors follow the [CLI reference](docs/reference/cli.md#cech-valida
 
 ### Optional git hooks
 
-The hooks in `scripts/hooks/` run some of the gates before git records a commit:
+The hooks in `scripts/hooks/` run some of the gates before git records a commit or sends a push:
 
 ```sh
 git config core.hooksPath scripts/hooks
 ```
 
-`pre-commit` runs the term check, lint and format checks on what is staged, and `commit-msg` checks the message; neither runs the tests or the checks that need the network.
-They save a round trip to CI, but they are a convenience: CI is the authority, and no rule lives only in a hook.
+`pre-commit` runs the term check, lint and format checks on what is staged, `commit-msg` checks the message, and `pre-push` runs the term check on what the push sends; none runs the tests or the checks that need the network.
+They save a round trip to CI, but they are a convenience: no rule lives only in a hook, and CI is the authority for every rule but the [private term tier](#a-private-term-list), which CI never runs.
 
 ## Writing
 
@@ -269,8 +268,9 @@ For a false positive from a public rule, add an allowlist entry there, or put `c
 
 ### A private term list
 
-If you work with private material, keep your own list of terms that must never reach CECH.
-The term check reads it from the file named by `CECH_PRIVATE_TERMS`, or by default from `.private/denylist.txt`, which git ignores:
+If you work with private material, such as an employer's internal host names, code names or customer names, keep your own list of terms that must never reach CECH.
+The term check reads it from the file named by `CECH_PRIVATE_TERMS`; when that is unset, from `.private/denylist.txt` in the clone, which git ignores, or else from `~/.config/cech/private-terms.txt`, or from `cech/private-terms.txt` under `XDG_CONFIG_HOME` if that is set.
+To use another list for one run:
 
 ```sh
 CECH_PRIVATE_TERMS=~/private-terms.txt mise run terms
@@ -279,7 +279,11 @@ CECH_PRIVATE_TERMS=~/private-terms.txt mise run terms
 Put one case-insensitive regular expression in Go's RE2 syntax on each line; a line that starts with `#` is a comment, and a line may not contain `'''`.
 A hit names the file, the line and the term's line number in the list, never the term.
 The allowlists and the inline marker do not apply to this tier: fix a false positive in the list itself, for example with a narrower expression.
-Without a list this tier is skipped; set `CECH_REQUIRE_PRIVATE_TERMS=1` to make a missing list an error.
+If `CECH_PRIVATE_TERMS` is set but is not a readable file, the check stops with an error that leaves out the path; without either default file, this tier is skipped, and the check says so.
+CI never runs this tier; it runs only in the optional git hooks and when you run the check yourself.
+If you keep a list, turn the [hooks](#optional-git-hooks) on: `pre-push` stops a push that would make a term public, unless you push with `--no-verify`.
+Keep the list in `~/.config/cech/private-terms.txt`: the hooks then find it in every clone and worktree, even when an editor or another git client starts them without your shell profile, which a variable set only in your profile does not reach.
+Do not set `CECH_PRIVATE_TERMS` in mise's config, since mise's value overrides one given on the command line.
 
 ### For maintainers
 
@@ -289,22 +293,28 @@ Two rulesets guard `main`.
 The gate ruleset holds the gates, the branch rules and the merge queue, and nobody bypasses it; to repair `main` or a gate, an organisation owner may lift it for that change and opens an issue saying what was done and why.
 The review ruleset requires the approval of a code owner, here any maintainers team member, and dismisses stale approvals.
 The maintainers team is exempt from it, so a maintainer can queue their own pull request without review ([ADR 5](docs/adr/0005-gates-and-tool-pins.md) item 3).
-To queue one:
+
+Before you queue a pull request, run the private tier over its commits with your own list, from a clean checkout of `origin/main`:
 
 ```sh
-gh api graphql -f query='mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){mergeQueueEntry{state}}}' \
-  -f id="$(gh pr view <number> --json id -q .id)"
+git fetch origin main
+git fetch origin pull/<number>/head
+head=$(git rev-parse FETCH_HEAD)
+git switch --detach origin/main
+CECH_PRIVATE_TERMS=<your list> mise run terms -- --range "$(git merge-base origin/main "${head}")..${head}"
+git switch -
+```
+
+It catches only the terms in your list.
+The check also scans what you have staged, the ref names in your clone and its tag messages: only a hit that names a commit belongs to the pull request, and any other comes from your clone or from `main` itself, so do not report it on the pull request.
+On a hit in the pull request, do not queue it: tell its author which commit and line to reword or rewrite, without naming the term, or narrow your list if the hit is a false positive.
+The term is already public in the pull request's branch; rewording keeps it out of `main` only.
+
+Then queue the commit you checked, so that a later push to the branch cannot reach the queue unchecked:
+
+```sh
+gh api graphql -f query='mutation($id:ID!,$oid:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$oid}){mergeQueueEntry{state}}}' \
+  -f id="$(gh pr view <number> --json id -q .id)" -f oid="${head}"
 ```
 
 `gh pr merge` does not queue a pull request while auto-merge is off.
-
-CI reads the private list from the secret `PRIVATE_TERMS` in the `private-terms` environment, one regular expression per line.
-The `private terms` job uses it on pushes to `main` and on pull requests from branches in this repository, and there an empty or missing secret fails the run.
-The environment holds each run until a maintainer approves it.
-A pull request's run uses that pull request's own workflow files, so approve it only after reading its changes to `.github/`.
-Pull requests from forks never receive the secret and skip the job.
-To replace the secret from your local list:
-
-```sh
-gh secret set PRIVATE_TERMS --repo TrialAndTemper/cech --env private-terms < .private/denylist.txt
-```

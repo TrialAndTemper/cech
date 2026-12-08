@@ -197,6 +197,11 @@ run = [
   'scripts/check-commits --message "${usage_file?}"',
 ]
 
+[tasks.pre-push]
+description = "pre-push hook: the term check on what a push sends, read from git's hook input"
+usage = 'arg "<remote>" help="The remote the push goes to"'
+run = 'scripts/check-terms --push "${usage_remote?}"'
+
 # The pre-commit task checks what is staged: scripts/staged-tree
 # runs each lint and format check in a checkout of the index. It
 # skips the link and vulnerability checks, which need the network, and
