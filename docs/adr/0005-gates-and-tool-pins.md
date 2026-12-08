@@ -31,12 +31,11 @@ Probed with mise 2026.10.3 on 2026-10-19:
 2. **CI is the authority.**
    CI runs the gate tasks on every pull request, merge queue entry and push to `main`, on Linux, macOS and Windows, so a new gate needs no workflow change.
    A ruleset on `main` requires the gates to pass before merge.
-   A gate that needs a secret, such as the private term tier ([ADR 4](0004-vendor-neutrality.md)), is required only where the secret reaches, and is skipped locally without it.
    A rule CI cannot check is guidance in the contributing guide, not described as enforced.
 3. **Bypass.**
    The maintainers team is exempt from review, and the gates are bypassed only to repair `main` or a gate, with an issue saying why.
 4. **Hooks are a convenience.**
-   Optional git hooks run some of the gates before a commit; no rule exists only in a hook.
+   Optional git hooks run some of the gates before a commit or a push; no rule exists only in a hook.
 5. **The gates.**
    A gate is a check that must pass before a change merges.
    Each check an ADR asks for becomes one once what it checks exists; this ADR adds checks of CECH's scripts, workflows and links.
@@ -59,7 +58,6 @@ Probed with mise 2026.10.3 on 2026-10-19:
 ## Consequences
 
 - A contributor runs exactly what CI runs with one command, after `mise trust` and `mise install`.
-- A fork pull request can merge without the gates that need a secret; their run on `main` catches a problem afterwards.
 - A bump is a visible change to the pin and the lockfile, reviewed like any other.
 
 ## Options considered

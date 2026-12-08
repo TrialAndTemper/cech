@@ -2,7 +2,8 @@
 # Term check (ADR 4): the terms gate of ADR 5, run as `mise run terms`.
 # POSIX sh (ADR 5): it must run under dash, macOS sh and Git Bash.
 #
-# Usage: mise run terms -- [--staged | --message FILE | --range RANGE | --all]
+# Usage: mise run terms -- [--staged | --message FILE | --range RANGE | --all
+#                          | --push REMOTE]
 #
 #   (none)         staged tree, ref names, tag messages, and the commits
 #                  in CECH_RANGE if it is set (CI), else the commits
@@ -14,22 +15,29 @@
 #                  paths and messages of the commits in a revision range
 #   --all          the same for every commit reachable from any ref
 #                  (before going public)
+#   --push REMOTE  only what a push to REMOTE sends, read as git's
+#                  pre-push hook input on stdin: the diffs, paths and
+#                  messages of the commits each ref sends, the name each
+#                  ref gets on the remote, and the messages of tags it
+#                  sends (pre-push hook)
 #   -h, --help     show usage
 #
 # The options pick one mode each, so they are parsed by hand; a parser
-# would be one more dependency for five options.
+# would be one more dependency for six options.
 #
 # Requires: git, Betterleaks (pinned in mise.toml; `mise run` puts it on
 # PATH), and the POSIX awk, sed, tr and mktemp.
 #
 # Tiers 1 and 2 come from checks/terms/. Tier 3 reads the file named by
-# CECH_PRIVATE_TERMS (default .private/denylist.txt): one case-insensitive
-# regex per line, `#` for comments. Without it tier 3 is skipped, unless
-# CECH_REQUIRE_PRIVATE_TERMS=1. A tier-3 hit prints file, line and the
-# term's line number in the list, never the term. If a file path holds a
-# private term, later tier-3 hits print only their rule and commit. While
-# tier 3 has hits, public hits print only their rule, since their text or
-# path could hold a private term.
+# CECH_PRIVATE_TERMS, by default .private/denylist.txt, else
+# ${XDG_CONFIG_HOME:-~/.config}/cech/private-terms.txt: one
+# case-insensitive regex per line, `#` for comments. If
+# CECH_PRIVATE_TERMS is set but is not a readable file, the check cannot
+# run; without either default file, tier 3 is skipped. A tier-3 hit prints file, line and the term's line number
+# in the list, never the term. If a file path holds a private term,
+# later tier-3 hits print only their rule and commit. While tier 3 has
+# hits, public hits print only their rule, since their text or path
+# could hold a private term.
 #
 # Exit status: 0 clean, 1 hits found, 2 the check could not run.
 
@@ -47,18 +55,23 @@ readonly ROOT
 PROG=terms
 readonly PROG
 readonly TERMS_DIR="${ROOT}/checks/terms"
+readonly NL='
+'
 
 MODE=default
 ARG=''
 PRIVATE=''
 HEAD_REF=''
 REVS=''
+RANGES=''
+LOGOPTS=''
 HITS=0
 BROKEN=0
 
 usage() {
   cat << 'EOF'
-Usage: mise run terms -- [--staged | --message FILE | --range RANGE | --all]
+Usage: mise run terms -- [--staged | --message FILE | --range RANGE | --all
+                          | --push REMOTE]
 
   (none)         staged tree, ref names, tag messages, and the commits
                  in CECH_RANGE if set, else those missing from origin/main
@@ -66,9 +79,13 @@ Usage: mise run terms -- [--staged | --message FILE | --range RANGE | --all]
   --message FILE one commit message
   --range RANGE  as (none), for the commits in a revision range
   --all          as (none), for every commit reachable from any ref
+  --push REMOTE  only what a push sends (for the pre-push hook: reads
+                 git's hook input on stdin)
 
-Tier 3 reads the file named by CECH_PRIVATE_TERMS
-(default .private/denylist.txt).
+Tier 3 reads the file named by CECH_PRIVATE_TERMS, which must exist
+if set (default .private/denylist.txt, else
+${XDG_CONFIG_HOME:-~/.config}/cech/private-terms.txt, skipped if
+neither exists).
 Exit status: 0 clean, 1 hits found, 2 the check could not run.
 EOF
 }
@@ -90,11 +107,14 @@ parse_args() {
       ;;
     --staged) MODE=staged ;;
     --all) MODE=all ;;
-    --message | --range)
+    --message | --range | --push)
       [ "$#" -ge 2 ] || die "$1 needs a value"
-      # A value such as --all or --output=x would reach git as an option.
+      # A value such as --all or --output=x would reach git as an option,
+      # and so would any line of it after a newline, since ranges are
+      # read one per line.
       case "$2" in
         -*) die "$1 value must not start with -: $2" ;;
+        *"${NL}"*) die "$1 value must not hold a newline" ;;
         *) ;;
       esac
       MODE=${1#--}
@@ -118,6 +138,7 @@ parse_args() {
   if [ "${MODE}" = default ] && [ -n "${CECH_RANGE:-}" ]; then
     case "${CECH_RANGE}" in
       -*) die "CECH_RANGE must not start with -: ${CECH_RANGE}" ;;
+      *"${NL}"*) die "CECH_RANGE must not hold a newline" ;;
       *) ;;
     esac
     MODE=range
@@ -134,12 +155,21 @@ check_betterleaks() {
 # GitHub Actions passes for a pull request.
 read_env() {
   HEAD_REF=${GITHUB_HEAD_REF:-}
-  PRIVATE=${CECH_PRIVATE_TERMS:-${ROOT}/.private/denylist.txt}
-  if [ ! -f "${PRIVATE}" ]; then
-    if [ "${CECH_REQUIRE_PRIVATE_TERMS:-}" = 1 ]; then
-      die "private term list not found, but CECH_REQUIRE_PRIVATE_TERMS=1"
+  # A list named on purpose must be a file the check can read, or a
+  # check by hand would pass without its private tier. The message leaves
+  # out the path, since a file's name can hint at what the list hides.
+  if [ -n "${CECH_PRIVATE_TERMS+set}" ]; then
+    if [ ! -f "${CECH_PRIVATE_TERMS}" ] || [ ! -r "${CECH_PRIVATE_TERMS}" ]; then
+      die "CECH_PRIVATE_TERMS is set but is not a readable file"
     fi
-    PRIVATE=''
+    PRIVATE=${CECH_PRIVATE_TERMS}
+  else
+    # The clone's own list first, then one per user, which every clone
+    # and worktree finds without any setting.
+    for PRIVATE in "${ROOT}/.private/denylist.txt" \
+      "${XDG_CONFIG_HOME:-${HOME:-}/.config}/cech/private-terms.txt" ''; do
+      [ -z "${PRIVATE}" ] || [ -f "${PRIVATE}" ] && break
+    done
   fi
 }
 
@@ -232,7 +262,7 @@ scan() {
     --max-archive-depth 0 \
     -i "${SCRATCH}/empty" -f template --report-template "${SCRATCH}/${template}.tmpl" -r -
   if [ "${target}" = git ]; then
-    set -- git "$@" --log-opts="${REVS}" .
+    set -- git "$@" --log-opts="${LOGOPTS}" .
     target=${ROOT}
   else
     set -- dir "$@" .
@@ -241,10 +271,10 @@ scan() {
   status=0
   case "${template}" in
     public | hidden)
-      out=$(cd -- "${target}" && betterleaks "$@" -l error) || status=$?
+      out=$(cd -- "${target}" && betterleaks "$@" -l error < /dev/null) || status=$?
       ;;
     *)
-      out=$(cd -- "${target}" && betterleaks "$@" -l fatal 2> /dev/null) || status=$?
+      out=$(cd -- "${target}" && betterleaks "$@" -l fatal < /dev/null 2> /dev/null) || status=$?
       ;;
   esac
   if [ -n "${out}" ]; then printf '%s\n' "${out}"; fi
@@ -260,13 +290,16 @@ scan() {
 
 # Write what the mode scans under SCRATCH: the staged tree and its
 # paths; for --message, the cleaned message; for history modes, the
-# commit messages, paths, ref names and tag messages. Path lists use -z,
-# so git does not quote unusual names.
+# commit messages, paths, ref names and tag messages; for --push, only
+# what the push sends. Path lists use -z, so git does not quote unusual
+# names. Each revision range to scan goes on its own line of RANGES.
 collect() {
-  local cc c
-  git -C "${ROOT}" checkout-index -a --ignore-skip-worktree-bits --prefix="${SCRATCH}/tree/"
-  git -C "${ROOT}" ls-files -z > "${SCRATCH}/paths.z"
-  tr '\0' '\n' < "${SCRATCH}/paths.z" > "${SCRATCH}/paths/paths"
+  local cc
+  if [ "${MODE}" != push ]; then
+    git -C "${ROOT}" checkout-index -a --ignore-skip-worktree-bits --prefix="${SCRATCH}/tree/"
+    git -C "${ROOT}" ls-files -z > "${SCRATCH}/paths.z"
+    tr '\0' '\n' < "${SCRATCH}/paths.z" > "${SCRATCH}/paths/paths"
+  fi
 
   case "${MODE}" in
     message)
@@ -285,28 +318,24 @@ collect() {
       return
       ;;
     staged) return ;;
-    all) REVS=--all ;;
-    range) REVS=${ARG} ;;
+    push)
+      collect_push
+      collect_commits
+      return
+      ;;
+    all) echo --all > "${RANGES}" ;;
+    range) printf '%s\n' "${ARG}" > "${RANGES}" ;;
     default)
       if git -C "${ROOT}" rev-parse -q --verify origin/main > /dev/null; then
-        REVS=origin/main..HEAD
+        echo origin/main..HEAD > "${RANGES}"
       elif git -C "${ROOT}" rev-parse -q --verify HEAD > /dev/null; then
-        REVS=HEAD
+        echo HEAD > "${RANGES}"
       fi
       ;;
     *) die "unknown mode: ${MODE}" ;;
   esac
 
-  if [ -n "${REVS}" ]; then
-    git -C "${ROOT}" rev-list "${REVS}" > "${SCRATCH}/revs" 2> /dev/null ||
-      die "bad revision range: ${REVS}"
-    while IFS= read -r c; do
-      git -C "${ROOT}" log -1 --format=%B "${c}" > "${SCRATCH}/meta/commit-${c}"
-      git -C "${ROOT}" log -1 -m -z --format= --name-only "${c}" > "${SCRATCH}/paths.z"
-      tr '\0' '\n' < "${SCRATCH}/paths.z" >> "${SCRATCH}/paths/paths"
-    done < "${SCRATCH}/revs"
-    if [ ! -s "${SCRATCH}/revs" ]; then REVS=''; fi
-  fi
+  collect_commits
   git -C "${ROOT}" for-each-ref --format='%(refname:short)' \
     refs/heads refs/tags refs/remotes > "${SCRATCH}/meta/ref-names"
   if [ -n "${HEAD_REF}" ]; then
@@ -314,6 +343,85 @@ collect() {
   fi
   git -C "${ROOT}" for-each-ref --format='%(contents)' refs/tags \
     > "${SCRATCH}/meta/tag-messages"
+}
+
+# collect_push: read the lines git gives a pre-push hook on stdin,
+# <local ref> <local object> <remote ref> <remote object>, where an
+# all-zero object is a ref the remote lacks or one being deleted. For
+# each ref the push sends, record its name on the remote, without
+# refs/heads/ or refs/tags/, its message if it is an annotated tag, and
+# the range of commits it sends: those since the remote's tip if this
+# clone has it, else those missing from the remote's main, else the
+# ref's whole history.
+collect_push() {
+  local lobj rref robj base type
+  : > "${SCRATCH}/meta/ref-names"
+  : > "${SCRATCH}/meta/tag-messages"
+  while read -r _ lobj rref robj; do
+    case "${lobj}" in
+      *[!0]*) ;;
+      *) continue ;; # a deleted ref sends nothing
+    esac
+    case "${rref}" in
+      refs/heads/* | refs/tags/*) rref=${rref#refs/*/} ;;
+      *) ;;
+    esac
+    printf '%s\n' "${rref}" >> "${SCRATCH}/meta/ref-names"
+    # An annotated tag's message follows its header and a blank line.
+    type=$(git -C "${ROOT}" cat-file -t "${lobj}" 2> /dev/null) || type=''
+    if [ "${type}" = tag ]; then
+      git -C "${ROOT}" cat-file tag "${lobj}" | sed '1,/^$/d' \
+        >> "${SCRATCH}/meta/tag-messages"
+    fi
+    case "${robj}" in
+      *[!0]*) base=${robj} ;;
+      *) base='' ;;
+    esac
+    if [ -n "${base}" ] &&
+      git -C "${ROOT}" cat-file -e "${base}^{commit}" 2> /dev/null; then
+      printf '%s..%s\n' "${base}" "${lobj}" >> "${RANGES}"
+    elif git -C "${ROOT}" rev-parse -q --verify "refs/remotes/${ARG}/main" > /dev/null; then
+      printf 'refs/remotes/%s/main..%s\n' "${ARG}" "${lobj}" >> "${RANGES}"
+    else
+      printf '%s\n' "${lobj}" >> "${RANGES}"
+    fi
+  done
+}
+
+# collect_commits: write the message and paths of each commit in RANGES.
+collect_commits() {
+  local r c
+  : > "${SCRATCH}/revs"
+  : > "${SCRATCH}/ranges.scan"
+  while IFS= read -r r; do
+    git -C "${ROOT}" rev-list "${r}" > "${SCRATCH}/revs.r" 2> /dev/null ||
+      die "bad revision range: ${r}"
+    if [ -s "${SCRATCH}/revs.r" ]; then
+      cat "${SCRATCH}/revs.r" >> "${SCRATCH}/revs"
+      printf '%s\n' "${r}" >> "${SCRATCH}/ranges.scan"
+    fi
+  done < "${RANGES}"
+  sort -u "${SCRATCH}/revs" > "${SCRATCH}/revs.u"
+  while IFS= read -r c; do
+    git -C "${ROOT}" log -1 --format=%B "${c}" > "${SCRATCH}/meta/commit-${c}"
+    git -C "${ROOT}" log -1 -m -z --format= --name-only "${c}" > "${SCRATCH}/paths.z"
+    tr '\0' '\n' < "${SCRATCH}/paths.z" >> "${SCRATCH}/paths/paths"
+  done < "${SCRATCH}/revs.u"
+  if [ -s "${SCRATCH}/revs.u" ]; then REVS=1; fi
+}
+
+# scan_target <template> <config> <target>: scan a target; for git, once
+# per range with commits, since git log would read several ranges as one.
+scan_target() {
+  local r
+  if [ "$3" != git ]; then
+    scan "$@"
+    return
+  fi
+  while IFS= read -r r; do
+    LOGOPTS=${r}
+    scan "$1" "$2" git
+  done < "${SCRATCH}/ranges.scan"
 }
 
 main() {
@@ -326,6 +434,8 @@ main() {
 
   make_scratch
   mkdir "${SCRATCH}/tree" "${SCRATCH}/meta" "${SCRATCH}/paths" "${SCRATCH}/empty"
+  RANGES=${SCRATCH}/ranges
+  : > "${RANGES}"
 
   write_public_config > "${SCRATCH}/public.toml"
   cat "${SCRATCH}/public.toml" "${TERMS_DIR}/messages.toml" > "${SCRATCH}/meta.toml"
@@ -336,7 +446,11 @@ main() {
   # What to scan, as <public config>:<target> pairs. Diffs are scanned so
   # that text added and later removed is found too.
   targets=''
-  if [ "${MODE}" != message ]; then targets="public:paths public:tree"; fi
+  case "${MODE}" in
+    message) ;;
+    push) targets="public:paths" ;;
+    *) targets="public:paths public:tree" ;;
+  esac
   if [ "${MODE}" != staged ]; then targets="${targets} meta:meta"; fi
   if [ -n "${REVS}" ]; then targets="${targets} public:git"; fi
 
@@ -346,7 +460,7 @@ main() {
   if [ -n "${PRIVATE}" ]; then
     template=private
     for t in ${targets}; do
-      scan "${template}" "${SCRATCH}/private.toml" "${t#*:}"
+      scan_target "${template}" "${SCRATCH}/private.toml" "${t#*:}"
       if [ "${t#*:}" = paths ] && [ "${HITS}" != 0 ]; then
         template=private-hidden
       fi
@@ -358,7 +472,7 @@ main() {
   template=public
   if [ "${private_hits}" != 0 ]; then template=hidden; fi
   for t in ${targets}; do
-    scan "${template}" "${SCRATCH}/${t%%:*}.toml" "${t#*:}"
+    scan_target "${template}" "${SCRATCH}/${t%%:*}.toml" "${t#*:}"
   done
 
   if [ -z "${PRIVATE}" ]; then

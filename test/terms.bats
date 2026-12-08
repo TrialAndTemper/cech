@@ -3,10 +3,12 @@
 # shellcheck disable=SC2154 # bats sets BATS_*, status and output; helpers.bash sets SRC
 # Tests of scripts/check-terms, the term check (ADR 4). As CONTRIBUTING.md asks
 # of gate tests, each case guards a way the check could pass when it
-# should fail, where review would likely miss it, and says which. The
-# other ways were checked by hand when their cases were dropped. Every
-# case also checks that the output never shows the private term. Values
-# the check would flag in this file are built at run time.
+# should fail, where review would likely miss it, and says which. A few
+# guard the reverse, a check that stops a clean push and so teaches
+# people to skip the hook with --no-verify. The other ways were checked
+# by hand when their cases were dropped. Every case also checks that the
+# output never shows the private term. Values the check would flag in
+# this file are built at run time.
 #
 # Requires: bats (version in mise.toml), git >= 2.28 (init -b), and what
 # check-terms requires.
@@ -35,7 +37,7 @@ setup() {
   use_template
   printf '# test list\n%s\n' "${SECRET}" > "${BATS_TEST_TMPDIR}/private.txt"
   export CECH_PRIVATE_TERMS="${BATS_TEST_TMPDIR}/private.txt"
-  unset CECH_REQUIRE_PRIVATE_TERMS GITHUB_HEAD_REF
+  unset GITHUB_HEAD_REF
 }
 
 # run_terms [terms args...]: run the term check; the output must never
@@ -158,6 +160,55 @@ plant() {
   assert_output_has "planted.md:1: private-term-2"
 }
 
+# Guards a list named on purpose but missing, empty, as from an unset
+# shell variable, or a folder, which would let a check by hand pass
+# without its private tier.
+@test "a missing named list stops the check" {
+  local list
+  for list in "${BATS_TEST_TMPDIR}/nonexistent" '' "${BATS_TEST_TMPDIR}"; do
+    CECH_PRIVATE_TERMS="${list}" run_terms --staged
+    assert_status 2
+    assert_output_has "CECH_PRIVATE_TERMS is set but is not a readable file"
+  done
+}
+
+# Guards a named list the check cannot read failing with the shell's
+# own error, which prints the list's path.
+@test "an unreadable named list stops the check without its path" {
+  local list="${BATS_TEST_TMPDIR}/locked.txt"
+  printf 'x\n' > "${list}"
+  chmod 000 "${list}"
+  if [ -r "${list}" ]; then skip "this system cannot make a file unreadable"; fi
+  CECH_PRIVATE_TERMS="${list}" run_terms --staged
+  assert_status 2
+  assert_output_has "CECH_PRIVATE_TERMS is set but is not a readable file"
+  refute_output_has "locked.txt"
+}
+
+# Guards the public tiers dropped along with a missing list: in CI,
+# where there is no list, public hits would then pass.
+@test "no list skips only the private tier" {
+  unset CECH_PRIVATE_TERMS
+  plant "Write to jane@${CORP}.com."
+  run_terms --staged
+  assert_status 1
+  assert_output_has "private tier skipped (no list)"
+  assert_output_has "planted.md:1: email"
+}
+
+# Guards the list kept once per user, which the hooks of every clone and
+# worktree must find without any setting.
+@test "a list in the user's config folder is read" {
+  unset CECH_PRIVATE_TERMS
+  mkdir -p -- "${XDG_CONFIG_HOME}/cech"
+  cp -- "${BATS_TEST_TMPDIR}/private.txt" "${XDG_CONFIG_HOME}/cech/private-terms.txt"
+  plant "${SECRET}"
+  run_terms --staged
+  rm -- "${XDG_CONFIG_HOME}/cech/private-terms.txt"
+  assert_status 1
+  assert_output_has "planted.md:1: private-term-2"
+}
+
 # Guards a Betterleaks bump that skips a rule it cannot compile instead of
 # failing, which would drop the private tier unseen.
 @test "a broken private list stops the check" {
@@ -166,15 +217,6 @@ plant() {
   CECH_PRIVATE_TERMS="${BATS_TEST_TMPDIR}/broken.txt" run_terms --staged
   assert_status 2
   assert_output_has "private tier could not run"
-}
-
-# Guards the private tier skipped in CI, the one place that requires the
-# list.
-@test "missing list when required" {
-  CECH_PRIVATE_TERMS="${BATS_TEST_TMPDIR}/nonexistent" CECH_REQUIRE_PRIVATE_TERMS=1 \
-    run_terms
-  assert_status 2
-  assert_output_has "private term list not found"
 }
 
 # Paths
@@ -204,10 +246,13 @@ plant() {
 # History
 
 # Guards a Betterleaks bump after which its git scan reads --log-opts
-# differently or no longer scans removed lines.
-@test "private term added then removed" {
+# differently or no longer scans removed lines, and --range ignored: the
+# maintainer's check before queueing would then scan the default range
+# and could pass.
+@test "private term added then removed, in a range" {
   commit_and_drop gone.md "note ${SECRET}"
-  run_terms
+  g update-ref refs/remotes/origin/main HEAD
+  run_terms --range HEAD~2..HEAD
   assert_status 1
   assert_output_has "private-term-2 in commit"
 }
@@ -215,17 +260,140 @@ plant() {
 # Guards CECH_RANGE ignored: in CI the gate would then check its default
 # range instead of the one the workflow sets, and could pass.
 @test "CECH_RANGE replaces the default range" {
-  commit_and_drop gone.md "note ${SECRET}"
+  commit_and_drop gone.md "Write to jane@${CORP}.com."
   g update-ref refs/remotes/origin/main HEAD
   CECH_RANGE=HEAD~2..HEAD run_terms
   assert_status 1
-  assert_output_has "private-term-2 in commit"
+  assert_output_has "gone.md:1: email in commit"
 }
 
 # Guards GITHUB_HEAD_REF unread: a pull request's branch exists only in
-# CI, so its name would go unchecked.
-@test "private term in the CI branch name" {
-  GITHUB_HEAD_REF="topic-${SECRET}" run_terms
+# CI, where the public tiers check its name.
+@test "vendor name in the CI branch name" {
+  GITHUB_HEAD_REF="topic-quuxly-cloud" run_terms
   assert_status 1
   assert_output_has "ref-names:"
+}
+
+# Guards a range holding a newline splitting into ranges read one per
+# line, which would let a later line reach git as an option.
+@test "a range with a newline stops the check" {
+  run_terms --range "HEAD
+--all"
+  assert_status 2
+  assert_output_has "must not hold a newline"
+}
+
+# Push mode
+
+# push_line <local ref> <local object> <remote ref> <remote object>:
+# append one line of git's pre-push input to the case's input file.
+push_line() {
+  printf '%s %s %s %s\n' "$@" >> "${BATS_TEST_TMPDIR}/push"
+}
+
+# run_push: run the check in push mode on the case's input file.
+run_push() {
+  run "${REPO}/scripts/check-terms" --push origin < "${BATS_TEST_TMPDIR}/push"
+  refute_output_has "${SECRET}"
+}
+
+# Guards push mode scanning the clone as --range does, so that staged
+# work or a local branch the push does not send stops a clean push, and
+# people learn to skip the hook.
+@test "push mode scans only what the push sends" {
+  local base head
+  base=$(g rev-parse HEAD)
+  g commit -q --allow-empty -m "docs: add note"
+  head=$(g rev-parse HEAD)
+  g branch "topic-${SECRET}" "${base}"
+  plant "note ${SECRET}"
+  push_line refs/heads/main "${head}" refs/heads/main "${base}"
+  run_push
+  assert_status 0
+}
+
+# Guards the name a push gives a ref on the remote going unchecked when
+# it differs from the local name, or when only its namespace holds the
+# term.
+@test "push mode checks the name a ref gets on the remote" {
+  local head
+  head=$(g rev-parse HEAD)
+  push_line refs/heads/main "${head}" "refs/heads/topic-${SECRET}" \
+    0000000000000000000000000000000000000000
+  run_push
+  assert_status 1
+  assert_output_has "ref-names:1: private-term-2"
+  : > "${BATS_TEST_TMPDIR}/push"
+  push_line refs/heads/main "${head}" "refs/notes-${SECRET}/topic" \
+    0000000000000000000000000000000000000000
+  run_push
+  assert_status 1
+  assert_output_has "ref-names:1: private-term-2"
+}
+
+# Guards an annotated tag's message going unchecked, above all when the
+# push names the tag by its object rather than by a local tag ref.
+@test "push mode checks the message of a tag it sends" {
+  local tag
+  g tag -a v0 -m "docs: note ${SECRET}"
+  tag=$(g rev-parse v0)
+  push_line "${tag}" "${tag}" refs/tags/v1 0000000000000000000000000000000000000000
+  run_push
+  assert_status 1
+  assert_output_has "tag-messages:1: private-term-2"
+}
+
+# Guards hook input that names an object the clone lacks being skipped,
+# which would let the push go on unchecked.
+@test "push mode stops on an object it cannot read" {
+  push_line refs/heads/main ffffffffffffffffffffffffffffffffffffffff refs/heads/main \
+    0000000000000000000000000000000000000000
+  run_push
+  assert_status 2
+  assert_output_has "bad revision range"
+}
+
+# Guards the ranges of several refs passed to one git log, which reads
+# them as one set and drops a commit that one ref sends and another's
+# base reaches.
+@test "push mode scans each ref's range on its own" {
+  local base planted head
+  base=$(g rev-parse HEAD)
+  printf 'note %s\n' "${SECRET}" > "${REPO}/gone.md"
+  g add gone.md
+  g commit -q -m "docs: add note"
+  planted=$(g rev-parse HEAD)
+  g commit -q --allow-empty -m "docs: tidy note"
+  head=$(g rev-parse HEAD)
+  push_line refs/heads/a "${head}" refs/heads/a "${planted}"
+  push_line refs/heads/b "${planted}" refs/heads/b "${base}"
+  run_push
+  assert_status 1
+  assert_output_has "gone.md:1: private-term-2 in commit"
+}
+
+# Guards a remote tip this clone lacks, as after someone else's push,
+# being used as the range's base, which stops the check, instead of the
+# remote's main.
+@test "push mode falls back to the remote's main for an unknown tip" {
+  local head
+  g update-ref refs/remotes/origin/main HEAD
+  g commit -q --allow-empty -m "docs: add note on ${SECRET}"
+  head=$(g rev-parse HEAD)
+  push_line refs/heads/topic "${head}" refs/heads/topic \
+    ffffffffffffffffffffffffffffffffffffffff
+  run_push
+  assert_status 1
+  assert_output_has "private-term-2"
+}
+
+# Guards a deleted ref read as one the push sends, which would fail on
+# its all-zero object and stop a push that deletes a branch.
+@test "push mode skips a deleted ref" {
+  local head
+  head=$(g rev-parse HEAD)
+  push_line '(delete)' 0000000000000000000000000000000000000000 refs/heads/old "${head}"
+  run_push
+  assert_status 0
 }
