@@ -37,7 +37,7 @@ JSON has no comments, which hand-edited files need.
    Files in `.cech/` are TOML, like those in `data/`.
    Files whose format a harness, a tool or a spec owns keep it, such as plugin manifests.
 6. `cech` rejects, and names, a bad key in a file it owns, so a typo, or a file written by a newer `cech`, fails instead of being ignored.
-7. **Every marketplace describes itself in `data/marketplace.toml`,** CECH included: its namespace, description, owner and maintainer team, the categories it adds and the roles it defines.
+7. **Every marketplace describes itself in `data/marketplace.toml`,** CECH included: its namespace, description and owner, the categories it adds and the roles it defines.
    An extension's file also names the one CECH release it builds on ([ADR 8](0008-a-marketplace-you-extend-not-fork.md) item 6), and that key is what marks the file as an extension's.
    A namespace never ends in a version, so it cannot look like a release's name.
 

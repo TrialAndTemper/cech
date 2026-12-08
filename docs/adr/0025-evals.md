@@ -30,7 +30,7 @@ Checked on 2026-10-29 with Claude Code 2.1.312 and Codex CLI 0.165.0:
    A *trigger* case checks whether one prompt loads the skill.
    It runs with the plugin, routed and *unrouted*, without that route.
 2. **Evals sit beside the plugins.**
-   A plugin's eval folder, `evals/<category>/<plugin>/` ([ADR 12](0012-categories-and-names.md) item 2, [ADR 13](0013-attribution.md) item 4), holds:
+   A plugin's eval folder, `evals/<category>/<plugin>/` ([ADR 12](0012-categories-and-names.md) item 2), holds:
    - a fixture project that every run starts in, with no route to the skill;
    - the skill's routing rows, which a routed run adds to the project's root `AGENTS.md`;
    - the cases, each a prompt and a `cech.toml` with its graders, in CECH's own format ([ADR 17](0017-repository-data-and-state.md) items 5 and 6), with no promise that another tool reads it.

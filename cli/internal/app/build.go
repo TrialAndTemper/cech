@@ -17,9 +17,9 @@ import (
 
 const buildLong = `Write the files generated from the hand-written sources of a
 marketplace with CECH's layout: the catalogue
-.claude-plugin/marketplace.json, Codex TOML for each reviewer agent, a
-copy of the root LICENSE in each skill folder, .github/CODEOWNERS and
-docs/catalogue.md. In each plugin.json it sets the description, the
+.claude-plugin/marketplace.json, the catalogue page docs/catalogue.md,
+Codex TOML for each reviewer agent and a copy of the root LICENSE in
+each skill folder. In each plugin.json it sets the description, the
 version and, in an extension, each CECH dependency's marketplace. It
 prints each file it creates, updates or removes.`
 

@@ -2,7 +2,6 @@
 namespace = "acme"
 description = "Acme's agent skills, built on CECH"
 cech = "0.1.0"
-team = "@acme/skill-maintainers"
 
 [owner]
 name = "Acme skill maintainers"

@@ -1,5 +1,4 @@
 update .claude-plugin/marketplace.json
-create .github/CODEOWNERS
 create docs/catalogue.md
 update plugins/tool/acme-docker/.claude-plugin/plugin.json
 create plugins/tool/acme-docker/skills/acme-docker/LICENSE
