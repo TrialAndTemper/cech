@@ -510,8 +510,9 @@ func readCases(ctx context.Context, dir string, found []evals.Case, covered []st
 		}
 		c := releasecheck.Case{Plugin: f.Plugin, Name: f.Name, Family: f.Family, Expect: f.Expect, Graders: f.Graders}
 		// Only a plugin of a marketplace with a latest final release is
-		// Modified.
-		if f.Family == "content" && changes.Status[f.Plugin] == evalchange.Modified {
+		// Modified; the check on Latest keeps a break in that from
+		// becoming a nil dereference.
+		if f.Family == "content" && changes.Status[f.Plugin] == evalchange.Modified && changes.Latest != nil {
 			c.Compared = evalchange.InTree(ctx, dir, "refs/tags/"+changes.Latest.Tag, path.Join(f.Dir, "cech.toml"))
 		}
 		cases = append(cases, c)
