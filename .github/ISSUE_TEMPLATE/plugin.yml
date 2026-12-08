@@ -2,14 +2,18 @@ name: Plugin
 description: A new plugin and its skill, as a decided design to challenge.
 labels: [triage, proposal]
 body:
+  # One plugin holds one skill with the same name (ADR 11). Only a maintainer
+  # moves an issue on from triage, and a plugin's owner needs write access
+  # or the CECH maintainers own it (ADR 13). Several answers become eval
+  # cases (ADR 25).
   - type: markdown
     attributes:
       value: |
-        A plugin holds one skill with the same name ([ADR 11](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0011-one-plugin-one-skill.md)), so this form proposes both.
+        A plugin holds one skill with the same name, so this form proposes both.
         Bring a decided design: each field states a choice, and maintainers challenge it in the comments.
         If you cannot fill in the design yet, start in [Discussions, Ideas](https://github.com/TrialAndTemper/cech/discussions/categories/ideas).
-        The issue becomes ready to start once it names an owner with write access, or the maintainers agree to own the plugin ([ADR 13](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0013-attribution.md)).
-        Several answers become the plugin's eval cases ([ADR 25](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0025-evals.md)), so write them as you want them tested.
+        Every new issue starts in triage, and a maintainer moves it on after reviewing the design.
+        Several answers become the plugin's eval cases, so write them as you want them tested.
         Use invented data such as example.com and acme, not names or hosts from a private organisation.
   - type: textarea
     id: problem
@@ -22,7 +26,8 @@ body:
     id: name
     attributes:
       label: Name
-      description: The plugin's and the skill's name. It starts with `cech-` and leaves out the category ([ADR 12](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0012-categories-and-names.md)); the other rules are under [Names](https://github.com/TrialAndTemper/cech/blob/main/docs/reference/marketplace.md#names).
+      # ADR 12 sets the naming rules.
+      description: The plugin's and the skill's name. It starts with `cech-` and leaves out the category; the other rules are under [Names](https://github.com/TrialAndTemper/cech/blob/main/docs/reference/marketplace.md#names).
       placeholder: cech-example
     validations:
       required: true
@@ -30,24 +35,27 @@ body:
     id: description
     attributes:
       label: Description
-      description: One or two sentences on what the skill does and when an agent should load it. It becomes the skill's `description` ([ADR 18](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0018-generated-files.md) item 1).
+      # ADR 18 item 1: it becomes the skill's description.
+      description: One or two sentences on what the skill does and when an agent should load it. It becomes the skill's `description`.
     validations:
       required: true
   - type: input
     id: category
     attributes:
       label: Category
-      description: One of [CECH's categories](https://github.com/TrialAndTemper/cech/blob/main/docs/catalogue.md#categories). It is the plugin's folder, not part of its name.
+      # ADR 12 item 1: adding a category is its own reviewed change.
+      description: One of [CECH's categories](https://github.com/TrialAndTemper/cech/blob/main/docs/catalogue.md#categories). It is the plugin's folder, not part of its name. If none fits, name a new one and say what it holds; adding a category is its own reviewed change.
     validations:
       required: true
   - type: textarea
     id: criteria
     attributes:
       label: Acceptance criteria
+      # ADR 25 items 1 and 4: each criterion becomes a content case.
       description: |
         The rules the skill makes an agent follow, numbered.
         Write each as a plain sentence, as `WHEN …, THEN …` for behaviour that something triggers, or as `IF …, THEN …` for bad input or a failure.
-        Each must be checkable from the agent's reply or the files it writes, with no judgement call, since each becomes an eval case ([ADR 25](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0025-evals.md) items 1 and 4).
+        Each must be checkable from the agent's reply or the files it writes, with no judgement call, since each becomes an eval case.
       placeholder: |
         1. WHEN the agent writes a commit message, THEN its header is at most 72 characters.
         2. IF nothing is staged, THEN the agent commits nothing and says so.
@@ -57,38 +65,37 @@ body:
     id: should-load
     attributes:
       label: Should load
-      description: At least three prompts that should load the skill, one per line. Mark with `(oblique)` one that avoids the words of the description ([ADR 25](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0025-evals.md) item 3).
+      # ADR 25 item 3: trigger cases, at least one hard.
+      description: At least three prompts that should load the skill, one per line. Mark one `(hard)`, a prompt that avoids the words of the description; see [The cases](https://github.com/TrialAndTemper/cech/blob/main/docs/guides/plugin-evals.md#the-cases).
+      placeholder: |
+        Write the commit message for what I staged.
+        (hard) Wrap this up so I can push it.
     validations:
       required: true
   - type: textarea
     id: should-not-load
     attributes:
       label: Should not load
-      description: At least three prompts that should not load the skill, one per line. Mark with `(near miss)` one that is close to the skill's subject but outside it.
+      description: At least three prompts that should not load the skill, one per line. Mark one `(hard)`, a near miss close to the skill's subject but outside it; see [The cases](https://github.com/TrialAndTemper/cech/blob/main/docs/guides/plugin-evals.md#the-cases).
+      placeholder: |
+        Rename this function.
+        (hard) Explain what this old commit changed.
     validations:
       required: true
   - type: textarea
     id: leave-alone
     attributes:
       label: Leave alone
-      description: At least one task, in a project that uses the skill, whose result the skill must not change ([ADR 25](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0025-evals.md) item 1).
-    validations:
-      required: true
-  - type: dropdown
-    id: harnesses
-    attributes:
-      label: Harnesses
-      description: Every eval case keeps runs recorded on each harness, so a plugin limited to some harnesses cannot pass the eval gate until [#112](https://github.com/TrialAndTemper/cech/issues/112) decides whether one may be. If only some, name the others under Out of scope.
-      options:
-        - Every harness CECH supports (Claude Code and Codex today)
-        - Only some of them
+      # ADR 25 item 1: a control case.
+      description: At least one task, in a project that uses the skill, whose result the skill must not change.
     validations:
       required: true
   - type: dropdown
     id: extras
     attributes:
       label: Beyond the skill
-      description: What the plugin holds besides its skill ([ADR 11](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0011-one-plugin-one-skill.md) item 2). Reviewer agents only read; hooks and an MCP server only when the skill cannot work without them.
+      # ADR 11 item 2 sets what a plugin may hold besides its skill.
+      description: What the plugin holds besides its skill. Reviewer agents only read; hooks and an MCP server only when the skill cannot work without them.
       multiple: true
       options:
         - Nothing
@@ -107,11 +114,15 @@ body:
     id: roles
     attributes:
       label: Roles and dependencies
+      # ADR 21 sets roles and ADR 11 item 3 dependencies. The last line asks
+      # whether the skill is managed-only (ADR 22 item 3), which the answers
+      # above settle except for reviewer agents and roles.
       description: |
-        Leave empty if none apply ([ADR 21](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0021-roles.md)).
+        Leave empty if none apply.
         - The roles the skill fills or uses; a role not yet in `data/marketplace.toml` is also a proposal to add it, with what it means.
         - For each role it uses, what it does when no skill is bound to the role.
-        - The plugins it depends on, only where it needs one exact skill, and why ([ADR 11](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0011-one-plugin-one-skill.md) item 3).
+        - The plugins it depends on, only where it needs one exact skill, and why.
+        - If it uses reviewer agents or roles: whether the skill still does what it claims as a plain copy without them, and if not, what the copy lacks.
   - type: dropdown
     id: effects
     attributes:
@@ -119,7 +130,7 @@ body:
       description: What the skill, its scripts, hooks or MCP server do beyond the conversation. Lasting actions include pushing, publishing, deleting and spending money.
       multiple: true
       options:
-        - None
+        - Nothing beyond the conversation
         - Reads personal or private data
         - Sends data off the machine
         - Takes actions with lasting effects
@@ -130,29 +141,33 @@ body:
     id: effects-details
     attributes:
       label: Data and side effects, details
-      description: For each item chosen above, what exactly and why the skill needs it. Credentials come from the machine, never from a committed file ([ADR 19](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0019-per-project-plugin-enablement.md) item 1, [ADR 20](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0020-the-extension-model.md) item 6). Leave empty for None.
+      # ADR 17 item 1: no secrets in a project's committed files.
+      description: For each item chosen above, what exactly and why the skill needs it. Credentials come from the machine, never from a committed file. Leave empty for Nothing beyond the conversation.
   - type: textarea
     id: why-cech
     attributes:
       label: Why in CECH
+      # ADR 9 item 1 for harness features; ADR 4 item 3 for generic content.
       description: |
-        - No harness feature already does it, or what it adds to one ([ADR 9](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0009-native-harness-features-first.md) item 1).
+        - No harness feature already does it, or what it adds to one.
         - No CECH plugin covers it, or how this one differs.
-        - It is generic, not one organisation's practice, which belongs in that organisation's extension ([ADR 4](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0004-vendor-neutrality.md) item 3).
+        - It is generic, not one organisation's practice, which belongs in that organisation's extension.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives considered
-      description: For each main design choice, the options you rejected and why. The pull request that builds the plugin carries them into its commit message ([ADR 6](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0006-change-record.md) item 2).
+      # ADR 6 item 2: the rejected options go into the commit message.
+      description: For each main design choice, the options you rejected and why. The pull request that builds the plugin carries them into its commit message.
     validations:
       required: true
   - type: dropdown
     id: source
     attributes:
       label: Source
-      description: Where the skill's idea and text come from. In doubt, it is a fork ([ADR 23](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0023-forking-upstream-skills.md) item 1).
+      # ADR 23 item 1: when in doubt, it is a fork.
+      description: Where the skill's idea and text come from. In doubt, it is a fork.
       options:
         - Original, my own idea in my own words
         - Based on a published idea, not its wording
@@ -164,11 +179,12 @@ body:
     id: source-details
     attributes:
       label: Source details
+      # ADR 3 items 3 and 4 set credit, consent and accepted licences.
       description: |
-        Leave empty for original work ([ADR 3](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0003-licence-and-contributions.md) items 3 and 4).
+        Leave empty for original work.
         - A published idea: a link to cite.
         - Unpublished work: whose it is and whether they agree; without their agreement the idea stays out.
-        - A fork: the upstream's URL, the paths, the commit, and its licence as an SPDX id, which must be one that ADR 3 item 4 accepts.
+        - A fork: the upstream's URL, the paths, the commit, and its licence as an SPDX id, which must be permissive, not copyleft.
   - type: dropdown
     id: builder
     attributes:
@@ -182,7 +198,8 @@ body:
     id: owners
     attributes:
       label: Proposed owner and maintainers
-      description: GitHub user names. The owner answers for the plugin and needs write access to the repository; a plugin with no individual owner is owned by the CECH maintainers ([ADR 13](https://github.com/TrialAndTemper/cech/blob/main/docs/adr/0013-attribution.md)).
+      # ADR 13: an owner with write access, or the CECH maintainers.
+      description: GitHub user names. The owner answers for the plugin; with no individual owner, the CECH maintainers own it. Naming someone here does not request write access for them.
   - type: textarea
     id: out-of-scope
     attributes:
@@ -194,8 +211,11 @@ body:
     id: checks
     attributes:
       label: Before you file
+      # ADR 10 item 4: a skill's claims hold on every harness CECH supports.
       options:
         - label: I searched the issues and Discussions for this plugin.
+          required: true
+        - label: The skill does what it claims on every harness CECH supports, Claude Code and Codex today.
           required: true
         - label: The examples use invented data, such as example.com and acme, and nothing from a private organisation.
           required: true
