@@ -1,9 +1,9 @@
 // Package build generates the files of a marketplace with CECH's layout
 // from their hand-written sources (ADR 18): the description and version
-// in each plugin.json, the catalogue, Codex TOML for reviewer agents, a
-// copy of the licence in each skill folder, the code owners file and the
-// catalogue page. Each output that the build renders has its own file
-// here, so a later change to one leaves the others alone.
+// in each plugin.json, the catalogue, the catalogue page, Codex TOML for
+// reviewer agents and a copy of the licence in each skill folder. Each
+// output that the build renders has its own file here, so a later change
+// to one leaves the others alone.
 package build
 
 import (
@@ -19,15 +19,10 @@ import (
 
 // Output is one generated file: its path, relative to the marketplace
 // root with / between names, and its content. A nil Content means the
-// file must not exist, as for the Codex TOML of a removed agent, or,
-// with a Mark, that a file starting with Mark must not.
+// file must not exist, as for the Codex TOML of a removed agent.
 type Output struct {
 	Path    string
 	Content []byte
-	// Mark is how a file the build generated starts. With a nil
-	// Content, a file that starts otherwise was written by hand and
-	// stays.
-	Mark []byte
 }
 
 // DevVersion is every plugin's version outside a release build (ADR 14
@@ -50,13 +45,6 @@ func Outputs(m *marketplace.Marketplace, release string) ([]Output, error) {
 	outs := []Output{
 		{Path: CataloguePath, Content: Catalogue(m, name)},
 		{Path: PagePath, Content: Page(m)},
-	}
-	// With no team there is no code owners file (ADR 13 item 4): the
-	// build removes one it generated and leaves one written by hand.
-	if m.Data.Team != "" {
-		outs = append(outs, Output{Path: CodeOwnersPath, Content: CodeOwners(m)})
-	} else {
-		outs = append(outs, Output{Path: CodeOwnersPath, Mark: []byte(codeOwnersMark)})
 	}
 	var errs []error
 	for _, p := range m.Plugins {

@@ -235,6 +235,7 @@ A vulnerability report itself goes through [SECURITY.md](SECURITY.md), not an is
 
 - In the description, write `Closes #N` for each issue the pull request finishes, so that merging it closes the issue and links the two.
   Write `Refs #N` for an issue it does only part of.
+- To ask a plugin's owner or maintainers about a change to it, mention them in the pull request by GitHub user name: `author.url` in its `plugin.json` links to the owner's GitHub page, and `metadata.maintainers` lists the others.
 - Rebase your branch on the latest `main` rather than merging `main` into it.
 - Push review fixes as fixup commits, aimed at the commit they fix:
 
@@ -282,12 +283,11 @@ Without a list this tier is skipped; set `CECH_REQUIRE_PRIVATE_TERMS=1` to make 
 
 ### For maintainers
 
-Being named a plugin's owner or maintainer ([ADR 13](docs/adr/0013-attribution.md)) is a request for write access: a CECH maintainer grants it, or the name is removed before merge.
-Code owners get review requests for their plugins, and a code owner's approval is required to merge.
+The code owners file, written by hand, names the maintainers team for every path, so the team gets every review request ([ADR 13](docs/adr/0013-attribution.md) item 4).
 
 Two rulesets guard `main`.
 The gate ruleset holds the gates, the branch rules and the merge queue, and nobody bypasses it; to repair `main` or a gate, an organisation owner may lift it for that change and opens an issue saying what was done and why.
-The review ruleset requires the code owner's approval and dismisses stale approvals.
+The review ruleset requires the approval of a code owner, here any maintainers team member, and dismisses stale approvals.
 The maintainers team is exempt from it, so a maintainer can queue their own pull request without review ([ADR 5](docs/adr/0005-gates-and-tool-pins.md) item 3).
 To queue one:
 

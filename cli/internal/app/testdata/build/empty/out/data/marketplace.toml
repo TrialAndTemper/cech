@@ -1,4 +1,4 @@
-# CECH's own marketplace before its first plugin, with no team.
+# CECH's own marketplace before its first plugin.
 namespace = "cech"
 description = "Agent skills for Claude Code and Codex"
 

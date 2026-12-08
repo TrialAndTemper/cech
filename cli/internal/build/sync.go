@@ -41,7 +41,7 @@ func Compare(root *os.Root, outs []Output) ([]Diff, error) {
 			return nil, marketplace.ReadError(fileError(o.Path, err))
 		}
 		switch {
-		case o.Content == nil && exists && bytes.HasPrefix(have, o.Mark):
+		case o.Content == nil && exists:
 			diffs = append(diffs, Diff{o.Path, Remove})
 		case o.Content == nil:
 		case !exists:

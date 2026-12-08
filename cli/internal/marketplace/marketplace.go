@@ -39,9 +39,6 @@ type Data struct {
 	// CECH is the CECH release an extension builds on, as X.Y.Z or
 	// X.Y.Z-rc.N; it is "" in CECH's own file.
 	CECH string `toml:"cech"`
-	// Team owns every path without a plugin line in the code owners
-	// file, as @org/team (ADR 13 item 4); with none, there is no file.
-	Team string `toml:"team"`
 	// Owner is the catalogue's owner, which Claude Code requires.
 	Owner Owner `toml:"owner"`
 	// Categories are those an extension adds to CECH's (ADR 12 item 6).
@@ -77,12 +74,6 @@ type Role struct {
 type Terms struct {
 	Rules []string `toml:"rules"`
 	Names []string `toml:"names"`
-}
-
-// Org returns the organisation of the Team.
-func (d Data) Org() string {
-	org, _, _ := strings.Cut(strings.TrimPrefix(d.Team, "@"), "/")
-	return org
 }
 
 // CECHCatalogue returns the catalogue name of the CECH release an
@@ -134,15 +125,10 @@ type Plugin struct {
 	// is not a JSON object. They are kept when the loader rejects a member,
 	// such as a name that is not the folder's.
 	ManifestFields map[string]jsontext.Value
-	// AuthorURL is the url of the manifest's author, or "".
-	AuthorURL string
 	// Description is the description in SKILL.md.
 	Description string
 	// Skill is the parsed SKILL.md, or nil if it could not be parsed.
 	Skill *frontmatter.Doc
-	// Maintainers are the GitHub user names in the manifest's
-	// metadata.maintainers (ADR 13 item 2), in their order there.
-	Maintainers []string
 	// Agents are the reviewer agents in agents/, sorted by file name.
 	Agents []Agent
 	// AgentTOML are the names of the files in agents/ that end in .toml,
@@ -185,18 +171,6 @@ type Agent struct {
 	// Instructions is the Markdown after the frontmatter.
 	Instructions string
 }
-
-// githubUser matches a GitHub user name, which has at most 39
-// characters.
-var githubUser = regexp.MustCompile(`^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`)
-
-// IsGitHubUser reports whether s has the form of a GitHub user name.
-func IsGitHubUser(s string) bool {
-	return len(s) <= 39 && githubUser.MatchString(s)
-}
-
-// team matches a GitHub team, as @org/team.
-var team = regexp.MustCompile(`^@[A-Za-z0-9]+(-[A-Za-z0-9]+)*/[A-Za-z0-9_.-]+$`)
 
 // release matches a release version as X.Y.Z or X.Y.Z-rc.N, in decimal
 // with no leading zeros and N from 1 (ADR 14 item 2).
@@ -444,8 +418,6 @@ func (d Data) check(meta toml.MetaData) error {
 		return errors.New("description is missing")
 	case d.Owner.Name == "":
 		return errors.New("owner.name is missing")
-	case meta.IsDefined("team") && !team.MatchString(d.Team):
-		return fmt.Errorf("team is %q, not a team as @org/team", d.Team)
 	}
 	if !meta.IsDefined("cech") {
 		// The file is CECH's own.
@@ -644,43 +616,7 @@ func (p *Plugin) readManifest(src []byte) error {
 	case name != p.Name:
 		return fmt.Errorf("name is %q, not the folder's name %q", name, p.Name)
 	}
-	if author, ok := top["author"]; ok {
-		url, _, err := jsonedit.String(author, "url")
-		if err != nil {
-			return fmt.Errorf("author: %w", err)
-		}
-		p.AuthorURL = url
-	}
-	if meta, ok := top["metadata"]; ok {
-		if err := p.readMaintainers(meta); err != nil {
-			return fmt.Errorf("metadata: %w", err)
-		}
-	}
 	p.Manifest = src
-	return nil
-}
-
-// readMaintainers reads the maintainers in meta, the manifest's metadata,
-// an object the harnesses leave to the plugin.
-func (p *Plugin) readMaintainers(meta jsontext.Value) error {
-	var fields map[string]jsontext.Value
-	if err := json.Unmarshal(meta, &fields); err != nil || fields == nil {
-		return errors.New("not an object")
-	}
-	list, ok := fields["maintainers"]
-	if !ok {
-		return nil
-	}
-	var users []string
-	if err := json.Unmarshal(list, &users); err != nil || users == nil {
-		return errors.New("maintainers is not an array of strings")
-	}
-	for _, user := range users {
-		if !IsGitHubUser(user) {
-			return fmt.Errorf("maintainers: %q is not a GitHub user name", user)
-		}
-	}
-	p.Maintainers = users
 	return nil
 }
 

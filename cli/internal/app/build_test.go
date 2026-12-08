@@ -250,20 +250,12 @@ func TestBuildCheckFindsDrift(t *testing.T) {
 				"update " + prose + ".claude-plugin/plugin.json\n",
 		},
 		{
-			"maintainer added", replaceIn(git+".claude-plugin/plugin.json", `["dave"]`, `["dave","erin"]`),
-			"update .github/CODEOWNERS\n",
-		},
-		{
-			"owner changed", replaceIn(prose+".claude-plugin/plugin.json", "alice-dev", "frank"),
-			"update .github/CODEOWNERS\n",
-		},
-		{
 			"agent changed", replaceIn(prose+"agents/acme-prose-reviewer.md", "You review", "You check"),
 			"update " + prose + "agents/acme-prose-reviewer.toml\n",
 		},
 		{
 			"plugin moved to another category", move("plugins/tool/acme-git", "plugins/workflow/acme-git"),
-			"update .claude-plugin/marketplace.json\nupdate .github/CODEOWNERS\nupdate docs/catalogue.md\n",
+			"update .claude-plugin/marketplace.json\nupdate docs/catalogue.md\n",
 		},
 		{
 			"namespace changed", func(t *testing.T, dir string) {
@@ -300,14 +292,6 @@ func TestBuildCheckFindsDrift(t *testing.T) {
 		{
 			"catalogue owner changed", replaceIn("data/marketplace.toml", "skills@acme.example", "team@acme.example"),
 			"update .claude-plugin/marketplace.json\n",
-		},
-		{
-			"code owners team changed", replaceIn("data/marketplace.toml", "@acme/skill-maintainers", "@acme/maintainers"),
-			"update .github/CODEOWNERS\n",
-		},
-		{
-			"code owners team removed", replaceIn("data/marketplace.toml", `team = "@acme/skill-maintainers"`, ""),
-			"remove .github/CODEOWNERS\n",
 		},
 		{
 			"licence changed", appendTo("LICENSE", "More terms.\n"),
@@ -352,7 +336,6 @@ func TestBuildErrors(t *testing.T) {
 	prose := "plugins/writing/acme-prose/"
 	manifest := prose + ".claude-plugin/plugin.json"
 	skill := prose + "skills/acme-prose/SKILL.md"
-	release := "plugins/workflow/acme-release/.claude-plugin/plugin.json"
 	gitSkill := "plugins/tool/acme-git/skills/acme-git/SKILL.md"
 	gitManifest := "plugins/tool/acme-git/.claude-plugin/plugin.json"
 	data := "data/marketplace.toml"
@@ -369,14 +352,6 @@ func TestBuildErrors(t *testing.T) {
 		{
 			"unknown key in the data file", replaceIn(data, `namespace = "acme"`, "colour = \"red\"\nnamespace = \"acme\""),
 			[]string{`data/marketplace.toml: unknown key "colour"`},
-		},
-		{
-			"team not a team", replaceIn(data, `"@acme/skill-maintainers"`, `"@alice-dev"`),
-			[]string{`data/marketplace.toml: team is "@alice-dev", not a team as @org/team`},
-		},
-		{
-			"empty team", replaceIn(data, `"@acme/skill-maintainers"`, `""`),
-			[]string{`data/marketplace.toml: team is "", not a team as @org/team`},
 		},
 		{
 			"no namespace", replaceIn(data, `namespace = "acme"`+"\n", ""),
@@ -524,14 +499,6 @@ func TestBuildErrors(t *testing.T) {
 			"plugin.json name not the folder's", replaceIn(manifest, `"name": "acme-prose"`, `"name": "acme-words"`),
 			[]string{manifest + `: name is "acme-words", not the folder's name "acme-prose"`},
 		},
-		{
-			"author not an object", replaceIn(release, `"version": "0.1.0"`, `"version": "0.1.0", "author": "Acme"`),
-			[]string{release + ": author: not a JSON object"},
-		},
-		{
-			"author url not a string", replaceIn(manifest, `"url": "https://github.com/alice-dev"`, `"url": null`),
-			[]string{manifest + `: author: "url" is not a string`},
-		},
 		{"no SKILL.md", remove(skill), []string{skill + ": not found"}},
 		{"SKILL.md without frontmatter", replaceIn(skill, "---\nname", "name"), []string{skill + ": no frontmatter"}},
 		{
@@ -554,26 +521,6 @@ func TestBuildErrors(t *testing.T) {
 		{
 			"duplicate key in SKILL.md", replaceIn(skill, "description:", "name: acme-prose\ndescription:"),
 			[]string{skill + `: frontmatter: duplicate key "name"`},
-		},
-		{
-			"maintainer not a user name", replaceIn(manifest, `"bob-dev"`, `"bob_dev"`),
-			[]string{manifest + `: metadata: maintainers: "bob_dev" is not a GitHub user name`},
-		},
-		{
-			"maintainer over 39 characters", replaceIn(manifest, `"bob-dev"`, `"`+strings.Repeat("b", 40)+`"`),
-			[]string{manifest + `: metadata: maintainers: "` + strings.Repeat("b", 40) + `" is not a GitHub user name`},
-		},
-		{
-			"metadata not an object", replaceIn(manifest, `"metadata": {`, `"metadata": null, "x": {`),
-			[]string{manifest + ": metadata: not an object"},
-		},
-		{
-			"maintainers not an array", replaceIn(manifest, `["bob-dev", "carol", "Alice-Dev"]`, `"bob-dev carol"`),
-			[]string{manifest + ": metadata: maintainers is not an array of strings"},
-		},
-		{
-			"maintainers null", replaceIn(manifest, `["bob-dev", "carol", "Alice-Dev"]`, `null`),
-			[]string{manifest + ": metadata: maintainers is not an array of strings"},
 		},
 		{"agent without frontmatter", replaceIn(agent, "---\nname", "name"), []string{agent + ": no frontmatter"}},
 		{"agent without a name", replaceIn(agent, "name:", "title:"), []string{agent + ": name is missing"}},
@@ -716,7 +663,6 @@ func TestBuildPartial(t *testing.T) {
 	skipWithoutModes(t)
 	made := []build.Diff{
 		{Path: ".claude-plugin/marketplace.json", Change: build.Update},
-		{Path: ".github/CODEOWNERS", Change: build.Create},
 	}
 	skipped := []build.Diff{
 		{Path: "docs/catalogue.md", Change: build.Create},
@@ -733,7 +679,7 @@ func TestBuildPartial(t *testing.T) {
 		{Path: "plugins/writing/acme-prose/skills/acme-prose/LICENSE", Change: build.Create},
 	}
 	// setup gives the build a docs/ it cannot write to: the writes go in
-	// path order, so the two before docs/catalogue.md are made.
+	// path order, so the one before docs/catalogue.md is made.
 	setup := func(t *testing.T) string {
 		t.Helper()
 		dir := t.TempDir()
