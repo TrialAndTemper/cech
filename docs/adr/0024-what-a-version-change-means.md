@@ -30,6 +30,7 @@ A skill has none of its own: it is text an agent follows, so what it promises mu
    A patch release changes nothing on a surface: a skill's wording may change, but not what it promises, and the CLI's file formats stay as they were.
 5. **Before 1.0.0,** the minor number takes the major's place and the patch number the minor's, as Cargo reads SemVer.
 6. **A commit marked as breaking** ([ADR 6](0006-change-record.md) item 3) makes the next release a major one, or a minor one before 1.0.0.
+   Before a surface's first release no one relies on it, so no commit to it is marked as breaking.
 
 ## Consequences
 

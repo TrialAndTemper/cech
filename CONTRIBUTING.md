@@ -176,6 +176,7 @@ Commits are the record of the project ([ADR 6](docs/adr/0006-change-record.md)):
 - Leave a blank line after the header.
   In the body, say why, wrapped at 72 characters.
 - Mark a breaking change with `!` after the scope and a `BREAKING CHANGE:` footer saying what users must do.
+  Before the first release of the CLI or of the catalogue, a change to that one is not breaking: leave out the `!` and the footer ([ADR 24](docs/adr/0024-what-a-version-change-means.md) item 6).
 - Add a `Co-authored-by:` trailer for each other author, human or tool.
 - When a commit works on an issue, name the issue in a `Refs: #N` trailer, one for each issue; a closing keyword such as `Closes` goes only in the pull request description.
 - Link only to public pages that last, such as a CECH issue, a spec or an upstream commit.
