@@ -16,6 +16,8 @@ The check uses a few terms of its own:
 
 ## What to prepare
 
+- **Changes you have read:** run the check only on plugins and evals whose changes you have read, a contributor's pull request included.
+  A skill under test can tell the model to run any command, and only the run's container holds it in ([ADR 26](../adr/0026-eval-runs-in-containers.md) item 5).
 - **`cech`:** in your own marketplace, install it as in [Run the check](plugin-evals.md#run-the-check).
   In the CECH repository, install it from the checkout with `mise -C cli exec -- go install ./cmd/cech`; `cech version` should then print `cech 0.0.0-dev`; if the command is not found, put the folder [Run the check](plugin-evals.md#run-the-check) names on your `PATH`.
 - **The commit to release:** the report names the commit it ran on, so run the check on the commit of `main` you will release, not on a feature branch: `git switch main`, then `git pull`.
