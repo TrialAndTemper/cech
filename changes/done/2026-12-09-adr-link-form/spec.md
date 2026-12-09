@@ -1,6 +1,8 @@
 # Check the form of links between ADRs
 
-`scripts/check-adr` reports a reference from an ADR to another ADR file that is not in the form `[ADR N](NNNN-title.md)` of [ADR 1](../../docs/adr/0001-record-architecture-decisions.md) item 6 ([issue 106](https://github.com/TrialAndTemper/cech/issues/106)).
+Implemented 2026-12-09; not maintained: the code and its tests are current.
+
+`scripts/check-adr` reports a reference from an ADR to another ADR file that is not in the form `[ADR N](NNNN-title.md)` of [ADR 1](../../../docs/adr/0001-record-architecture-decisions.md) item 6 ([issue 106](https://github.com/TrialAndTemper/cech/issues/106)).
 An `#anchor` after the file name stays allowed.
 
 ## Acceptance criteria
