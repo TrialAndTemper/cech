@@ -403,3 +403,100 @@ run_adr() {
   assert_output_has "0002-second.md:3: links to ADR 3, a later ADR"
   assert_output_has 'the text "ADR 2" names another ADR'
 }
+
+# Guards a form of link that hides a later ADR from the direction check:
+# each form below names ADR 3 from ADR 2 and must be a finding that gives
+# the reference and asks for the form of ADR 1 item 6.
+@test "a reference to an ADR file in another form is a finding" {
+  local form ref count
+  for form in \
+    'See [ADR 3](./0003-third.md).|./0003-third.md' \
+    'See [ADR 3](0003-third.md "Title").|0003-third.md' \
+    'See [ADR 3](<0003-third.md>).|0003-third.md' \
+    'See [ADR 3]( 0003-third.md ).|0003-third.md' \
+    'See [ADR 3](../adr/0003-third.md).|../adr/0003-third.md' \
+    'See [ADR 3](docs/adr/0003-third.md).|docs/adr/0003-third.md' \
+    'See [ADR 3](https://example.com/docs/adr/0003-third.md).|https://example.com/docs/adr/0003-third.md' \
+    'See <a href="0003-third.md">ADR 3</a>.|0003-third.md' \
+    '[r]: 0003-third.md|0003-third.md'; do
+    ref=${form##*|}
+    plant_linked "${form%|*}"
+    run_adr
+    # Name the form that passed.
+    assert_status 1 || {
+      echo "form: ${form}"
+      return 1
+    }
+    assert_output_has "0002-second.md:3: \"${ref}\": write a link to an ADR file as [ADR N](NNNN-title.md)" || {
+      echo "form: ${form}"
+      return 1
+    }
+  done
+  # An earlier file is a finding too, and so is the status line.
+  plant_linked 'See [ADR 1](./0001-first.md).'
+  run_adr
+  assert_status 1
+  assert_output_has '0002-second.md:3: "./0001-first.md": write a link to an ADR file as'
+  plant_linked '- Status: superseded by [ADR 3](./0003-third.md)'
+  run_adr
+  assert_status 1
+  assert_output_has '0002-second.md:3: "./0003-third.md": write a link to an ADR file as'
+  # Leading marks are not part of the reference.
+  plant_linked 'See **./0003-third.md**.'
+  run_adr
+  assert_status 1
+  assert_output_has '0002-second.md:3: "./0003-third.md": write a link'
+  # Two references joined by a comma are each reported once.
+  plant_linked 'See 0001-first.md,0003-third.md.'
+  run_adr
+  assert_status 1
+  assert_output_has '"0001-first.md": write a link'
+  assert_output_has '"0003-third.md": write a link'
+  count=$(printf '%s\n' "${output}" | grep -c 'write a link' || true)
+  [ "${count}" = 2 ] || {
+    printf 'want two findings, got:\n%s\n' "${output}"
+    return 1
+  }
+  # A reference definition with no blank gives the path alone.
+  plant_linked '[r]:0003-third.md'
+  run_adr
+  assert_status 1
+  assert_output_has '0002-second.md:3: "0003-third.md": write a link'
+  # Every bad reference on a line is reported.
+  plant_linked 'See [ADR 1](./0001-first.md) and <a href="0002-second.md">.'
+  run_adr
+  assert_status 1
+  assert_output_has '"./0001-first.md": write a link'
+  assert_output_has '"0002-second.md": write a link'
+}
+
+# Guards the text of a link going unchecked: ADR 1 item 6 sets
+# `[ADR N](…)`, so another text is a finding even for the right file.
+@test "a link whose text is not ADR N is a finding" {
+  plant_linked 'See [the first ADR](0001-first.md).'
+  run_adr
+  assert_status 1
+  assert_output_has '0002-second.md:3: "0001-first.md": write a link to an ADR file as'
+}
+
+# Guards code spans being skipped, which would let a later ADR's file
+# name through: a reference in backticks is read like any other.
+@test "a reference in a code span is read" {
+  # shellcheck disable=SC2016 # the backticks are literal Markdown, not substitutions
+  plant_linked 'See `[ADR 3](0003-third.md)`.' 'See `docs/adr/0001-first.md`.'
+  run_adr
+  assert_status 1
+  assert_output_has "0002-second.md:3: links to ADR 3, a later ADR"
+  assert_output_has '0002-second.md:4: "docs/adr/0001-first.md": write a link'
+}
+
+# Guards the file test of the new rule being too loose: a file that is
+# no ADR, a longer digit run or a name that merely ends alike is no
+# reference, and a link with an anchor stays allowed.
+@test "a file that is no ADR, and a link with an anchor, are not findings" {
+  plant_linked 'See [the guide](../reference/0009-guide.md) and [spec](../../changes/2026-12-09-title/spec.md) and changes/2026-12-09-title/spec.md.' \
+    'See 20260-x.md and a0009-x.md and [n](../0009-x.md) and [x](../madr/0003-third.md) and [ADR 1](0001-first.md#decision).' \
+    'See 0001-first.mdx and 0001-first.md.bak and [x](0001-first.mdx) and 2026-12-09-adr.md.'
+  run_adr
+  assert_status 0
+}

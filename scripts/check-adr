@@ -46,6 +46,25 @@
 # `superseded by ADR N`. A link to a file that is not NNNN-*.md is not
 # read, and a `#` anchor after the file name is ignored.
 #
+# A reference to an ADR file in any other form is a finding, reported
+# with its text, since the links rule sets `[ADR N](NNNN-title.md)`:
+# a link whose text is not `ADR N`, and a name written with `./`, a
+# `../adr/` or `docs/adr/` path or a full URL, in angle brackets, with
+# a title, with blanks inside the parentheses, in a reference
+# definition or an HTML attribute. A code span is read too, so a later
+# ADR's file name in backticks is a finding, as the order rule wants.
+# An ADR file is four digits, a dash, a letter, then letters, digits,
+# dots, dashes or underscores, ending in `.md`; the letter keeps a date
+# such as `2026-12-09-notes.md` out. The letters are ASCII, so a name
+# with another letter is read only in the form the rule sets. A
+# letter, digit, dash or underscore right after `.md`, or a dot and an
+# alphanumeric, makes it another file, such as `0001-x.mdx`. The name
+# must follow nothing, a blank or punctuation, `./`, or a path ending
+# in `adr/` that is not the end of another name, such as `madr/`, so a
+# file elsewhere, as in `../reference/0009-guide.md` or
+# `changes/2026-12-09-title/spec.md`, is not read. The status line may
+# point forward, but not in another form.
+#
 # Usage: scripts/check-adr
 #
 # Requires: git and awk.
@@ -76,8 +95,9 @@ Checks that the ADRs in docs/adr/ are numbered from 1 with no gaps,
 that each title carries its number, that docs/adr/README.md lists them
 all in order, and that each has fewer than 800 words of prose outside
 fenced code blocks, with every fence closed, and that each link to
-another ADR points to an earlier one, except in the status line, and
-names the number of the file it links to.
+another ADR is written as [ADR N](NNNN-title.md), points to an earlier
+one, except in the status line, and names the number of the file it
+links to.
 
 Exit status: 0 clean, 1 findings, 2 the check could not run.
 EOF2
@@ -108,19 +128,57 @@ COUNT='
     }
     # links(s, line, status): report each link to an ADR file in s that
     # breaks the links rule of ADR 1 item 6; the status line, line 3, may
-    # point forward.
-    function links(s, line, status, m, text, num) {
-      while (match(s, /\[[^]]*\]\([0-9][0-9][0-9][0-9]-[^) \t#]*\.md(#[^)]*)?\)/)) {
+    # point forward. A link in the form the rule sets is checked for its
+    # number and direction and then removed; what is left, a link with
+    # another text among it, may not name an ADR file.
+    function links(s, line, status, m, text, num, rest) {
+      rest = ""
+      while (match(s, /\[ADR [0-9][0-9]*\]\([0-9][0-9][0-9][0-9]-[^) \t#]*\.md(#[^)]*)?\)/)) {
         m = substr(s, RSTART, RLENGTH)
+        rest = rest substr(s, 1, RSTART - 1) " "
         s = substr(s, RSTART + RLENGTH)
         text = substr(m, 2, index(m, "](") - 2)
         num = substr(m, index(m, "](") + 2, 4) + 0
-        if (text ~ /^ADR [0-9][0-9]*$/ && substr(text, 5) + 0 != num) {
+        if (substr(text, 5) + 0 != num) {
           printf "link %d: the text \"%s\" names another ADR than the file it links to, ADR %d\n", line, text, num
         }
         if (num > self && !status) {
           printf "link %d: links to ADR %d, a later ADR\n", line, num
         }
+      }
+      badrefs(rest s, line)
+    }
+    # badrefs(s, line): report each name of an ADR file in s, with the
+    # path in front of it: four digits, a dash, a letter, then letters,
+    # digits, dots, dashes or underscores, ending in .md with no letter,
+    # digit, dash or underscore, and no dot and alphanumeric, after it,
+    # so 0001-x.mdx, 0001-x.md.bak and a date such as 2026-12-09-adr.md
+    # are no ADR file. It must follow nothing, a space or punctuation,
+    # ./, or a path ending in adr/ that is not the end of another name,
+    # such as madr/; a digit, letter, dot, dash, underscore or slash
+    # before it makes it part of another name or path, such as
+    # ../reference/0009-guide.md. The patterns are strings, with the
+    # slash in a bracket expression unescaped, since awks differ on an
+    # escaped slash there in a regex literal.
+    function badrefs(s, line, pre, b, pos, tail, name, after, k, ref) {
+      pos = 0
+      tail = s
+      while (match(tail, "[0-9][0-9][0-9][0-9]-[A-Za-z][A-Za-z0-9._-]*[.]md")) {
+        name = substr(tail, RSTART, RLENGTH)
+        after = substr(tail, RSTART + RLENGTH)
+        pos += RSTART
+        tail = substr(tail, RSTART + 1)
+        if (after ~ "^[A-Za-z0-9_-]" || after ~ "^[.][A-Za-z0-9]") continue
+        pre = substr(s, 1, pos - 1)
+        b = substr(pre, length(pre))
+        if (!(pre ~ "(^|[^A-Za-z0-9_.-])adr/$" || pre ~ "(^|[^A-Za-z0-9_./-])[.]/$" || b == "" || b !~ "[A-Za-z0-9_./-]")) continue
+        # The path in front of the name, back over its characters.
+        k = length(pre)
+        while (k > 0 && substr(pre, k, 1) ~ "[A-Za-z0-9_./:%?&+-]") k--
+        # A path starts with none of :%?&+, as in [r]:0003-x.md.
+        while (k < length(pre) && substr(pre, k + 1, 1) !~ "[A-Za-z0-9_./-]") k++
+        ref = substr(pre, k + 1) name
+        printf "link %d: \"%s\": write a link to an ADR file as [ADR N](NNNN-title.md)\n", line, ref
       }
     }
     BEGIN { lcol = -1; prevblank = 1 }
