@@ -1,6 +1,6 @@
 #!/bin/sh
-# Optional hook (ADR 5): runs the pre-commit gates through mise.
-# Enable with: git config core.hooksPath scripts/hooks
+# Git hook (ADR 5 item 4): runs the pre-commit gates through mise.
+# mise install turns it on unless core.hooksPath is set; see mise.toml.
 set -eu
 command -v mise > /dev/null 2>&1 || {
   echo "pre-commit: mise not found; install it, then run mise trust and mise install" >&2
