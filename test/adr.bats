@@ -382,7 +382,7 @@ run_adr() {
 
 # Guards a gate that reads links where it should not: inside a fenced
 # code block, where an ADR shows a link as an example, or in a link to
-# a file that is no ADR, which has no number to compare.
+# a file that is not an ADR, which has no number to compare.
 @test "a link in a code block or to another file is not read" {
   plant_linked '```md' '[ADR 3](0003-third.md)' '```' 'See [the guide](../reference/0009-guide.md) and [other](notes.md).'
   run_adr
@@ -402,4 +402,214 @@ run_adr() {
   assert_status 1
   assert_output_has "0002-second.md:3: links to ADR 3, a later ADR"
   assert_output_has 'the text "ADR 2" names another ADR'
+}
+
+# Guards a gate that reads only the form [ADR N](NNNN-title.md): each
+# other way to name an ADR file would pass, and a forward one with it.
+# The rows differ in what stands before the name: ./ in a link target, a
+# reference definition with no link at all, and a folder adr/ with
+# something in front of it.
+@test "an ADR file named outside the link form is a finding" {
+  local line
+  while IFS= read -r line; do
+    plant_linked "${line}"
+    run_adr
+    assert_status 1
+    assert_output_has '0002-second.md:3: "0003-third.md": write a link to an ADR file as [ADR N](NNNN-title.md)'
+  done << 'EOF2'
+See [ADR 3](./0003-third.md).
+[t]: 0003-third.md
+See [ADR 3](../adr/0003-third.md).
+See `0003-third.md`.
+EOF2
+}
+
+# Guards a link that is set aside though it is not a link in the form: each
+# row looks like [ADR N](NNNN-title.md), and the file it names must be
+# reported. The rows differ in the part of the form they break: a space
+# or a tab in the anchor, and a number that starts with 0. The last
+# check is on the anchor and a ): the anchor ends at the first ), so the
+# name after it is read, and an anchor that takes a ) would swallow it up
+# to the last one.
+@test "a link that only looks like the form, also in its anchor, is not set aside" {
+  local line
+  for line in \
+    'See [ADR 1](0001-first.md#a b).' \
+    $'See [ADR 1](0001-first.md#a\tb).' \
+    'See [ADR 01](0001-first.md).'; do
+    plant_linked "${line}"
+    run_adr
+    assert_status 1
+    assert_output_has '0002-second.md:3: "0001-first.md": write a link'
+  done
+  plant_linked 'See [ADR 1](0001-first.md#a)0003-third.md).'
+  run_adr
+  assert_status 1
+  assert_output_has '0002-second.md:3: "0003-third.md": write a link'
+}
+
+# Guards a link target that takes a space, a tab, a # or a ) in its name:
+# the link is not in the form, so the ADR file it names is read. Each row
+# has one of the four, so a target that takes any one fails a row.
+@test "a link target with a space, a tab, a # or a ) is not taken for the link form" {
+  local line name
+  while IFS='|' read -r line name; do
+    # The row writes its tab as \t, which the read keeps as two characters.
+    line=${line//\\t/$'\t'}
+    plant_linked "${line}"
+    run_adr
+    assert_status 1
+    assert_output_has "\"${name}\": write a link"
+  done << 'EOF2'
+See [ADR 1](0001-first.md 0003-third.md).|0001-first.md
+See [ADR 1](0001-first.md\t0003-third.md).|0001-first.md
+See [ADR 1](0001-first#0003-third.md).|0003-third.md
+See [ADR 1](0001-first)0003-third.md).|0003-third.md
+EOF2
+}
+
+# Guards a link target narrower than the numbering check: a name that
+# starts with a digit, or has no name at all, is an ADR file there, so a
+# forward link to it is a finding.
+@test "a link to a later ADR for any name the numbering check takes is a finding" {
+  local line
+  for line in 'See [ADR 3](0003-3rd-party.md).' 'See [ADR 3](0003-.md).'; do
+    plant_linked "${line}"
+    run_adr
+    assert_status 1
+    assert_output_has '0002-second.md:3: links to ADR 3, a later ADR'
+  done
+}
+
+# Guards a link set aside by its target alone: a link whose text is not
+# ADR N is not in the form, so the ADR file it names is reported.
+@test "a link whose text is not ADR N is a finding" {
+  plant_linked 'See [the gates ADR](0003-third.md).'
+  run_adr
+  assert_status 1
+  assert_output_has '"0003-third.md": write a link'
+}
+
+# Guards a good link that hides a bad reference. The rows differ in where
+# the bad reference stands: after the link, before it, and joined to the
+# link with no space, where the text around a removed link must not join
+# into a path.
+@test "a good link does not hide a bad reference" {
+  local line text
+  while IFS='|' read -r line text; do
+    plant_linked "${line}"
+    run_adr
+    assert_status 1
+    assert_output_has "0002-second.md:3: \"${text}\": write a link"
+  done << 'EOF2'
+See [ADR 1](0001-first.md) and ./0001-first.md.|0001-first.md
+See ./0003-third.md and [ADR 1](0001-first.md).|0003-third.md
+See x[ADR 1](0001-first.md)0003-third.md.|0003-third.md
+EOF2
+}
+
+# Guards a form check that stops at the first bad reference on a line.
+@test "two bad references on one line are both reported" {
+  plant_linked 'See ./0001-first.md and ./0003-third.md.'
+  run_adr
+  assert_status 1
+  assert_output_has '"0001-first.md": write a link'
+  assert_output_has '"0003-third.md": write a link'
+}
+
+# Guards a form check that is too strict about another project's ADR: a
+# name inside a URL is not read. The second row has a comma, which is
+# not a path character, right before the name, so the URL test must come
+# before the boundary test.
+@test "a URL to another project's ADR file is not reported" {
+  local line
+  for line in \
+    'See [their ADR](https://github.com/example/other/blob/main/docs/adr/0042-use-x.md).' \
+    'See https://example.com/a,0042-use-x.md.'; do
+    plant_linked "${line}"
+    run_adr
+    assert_status 0
+  done
+}
+
+# Guards a URL that swallows what follows it: the URL ends at a space or
+# a tab, so a bad reference after either is read.
+@test "a bad reference after a URL is a finding" {
+  local line
+  for line in \
+    'See https://example.com/x and ./0003-third.md.' \
+    $'See https://example.com/x\t./0003-third.md.'; do
+    plant_linked "${line}"
+    run_adr
+    assert_status 1
+    assert_output_has '"0003-third.md": write a link'
+  done
+}
+
+# Guards a URL test that is looser than `://`: a drive path has a colon
+# and one slash, which a test for `:` or `:/` would take for a URL.
+@test "a colon that starts no URL does not hide an ADR file" {
+  plant_linked 'See C:/docs/adr/0003-third.md.'
+  run_adr
+  assert_status 1
+  assert_output_has '"0003-third.md": write a link'
+}
+
+# Guards a form check that is too loose: each item names no ADR file,
+# by a longer extension, a date, or a name inside another path or name,
+# and would otherwise fail the gate for text an ADR cannot avoid.
+@test "text that is not an ADR file is not reported" {
+  plant_linked 'See 0001-x.md.bak, 0001-x.md.1, 2026-12-09-notes.md, x./0003-third.md, a/0003-third.md, notadr/0003-third.md, notadr/./0003-third.md, docs/_0003-third.md, x-0003-third.md, 10003-third.md, X0003-third.md and ../0003-third.md.'
+  run_adr
+  assert_status 0
+}
+
+# Guards a name class that is too narrow, or a name cut too early: an `_`
+# or a hyphen inside the title is part of the name, and so is a .md that
+# a hyphen follows, so the form check must read it whole and report the
+# whole name.
+@test "an ADR file name with an _ or a hyphen is read whole" {
+  local line name
+  while IFS='|' read -r line name; do
+    plant_linked "${line}"
+    run_adr
+    assert_status 1
+    assert_output_has "\"${name}\": write a link"
+  done << 'EOF2'
+See ./0003-my_title.md.|0003-my_title.md
+See ./0003-Third-part.md.|0003-Third-part.md
+See ./0003-a.md-b.md.|0003-a.md-b.md
+EOF2
+}
+
+# Guards a prefix test that misreads the start of a line: a name with
+# nothing in front of it, or after ./ or adr/ alone, is reported.
+@test "an ADR file at the start of a line is a finding" {
+  local line
+  for line in '0003-third.md is later.' './0003-third.md is later.' 'adr/0003-third.md is later.'; do
+    plant_linked "${line}"
+    run_adr
+    assert_status 1
+    assert_output_has '0002-second.md:3: "0003-third.md": write a link to an ADR file as [ADR N](NNNN-title.md)'
+  done
+}
+
+# Guards a status-line exception that covers more than direction: a
+# status link in another form must still be reported.
+@test "a status line naming an ADR file outside the form is a finding" {
+  plant_linked '- Status: superseded by ./0003-third.md'
+  run_adr
+  assert_status 1
+  assert_output_has '0002-second.md:3: "0003-third.md": write a link'
+}
+
+# Guards a removal that lets a path pass as the form: a link whose target
+# holds a slash is not [ADR N](NNNN-title.md), so it is not set aside and
+# the ADR file it names is read, and so is the path after it.
+@test "a link whose target is a path is not taken for the link form" {
+  plant_linked 'See [ADR 1](0001-first.md/../../adr/0003-third.md).'
+  run_adr
+  assert_status 1
+  assert_output_has '"0001-first.md": write a link'
+  assert_output_has '"0003-third.md": write a link'
 }
