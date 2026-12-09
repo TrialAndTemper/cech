@@ -7,11 +7,12 @@
 #
 # The tracked docs/adr/NNNN-*.md files must be numbered from 1 with no
 # gap and no number used twice, and each must start with the title line
-# `# N. Title`, N its number, with a title that is not blank. docs/adr/README.md must list each ADR once,
-# in order, as `N. [Title](NNNN-name.md)`, with the title and file name
-# of that ADR, and nothing else as a numbered list item. On a branch, CI
-# checks out the branch merged onto `main`, so a number that another
-# branch took first shows as used twice.
+# `# N. Title`, N its number, with a title that is not blank.
+# docs/adr/README.md must list each ADR once, in order, as
+# `N. [Title](NNNN-title.md)`, with the title and file name of that ADR,
+# and nothing else as a numbered list item. On a branch, CI checks out
+# the branch merged onto `main`, so a number that another branch took
+# first shows as used twice.
 #
 # Every tracked docs/adr/NNNN-*.md must have fewer than 800 words of
 # prose outside fenced code blocks. A word is a run of characters
@@ -39,12 +40,22 @@
 # code wrongly; the other simplifications can only count more words or
 # add a finding.
 #
-# Every link `[ADR N](NNNN-name.md)` outside a fenced code block must
-# point to an earlier ADR than the one it is in, or to that ADR itself,
-# so the log reads in order, and N must be the number of the file it
-# links to. A link in the `- Status:` line may point forward, as in
-# `superseded by ADR N`. A link to a file that is not NNNN-*.md is not
-# read, and a `#` anchor after the file name is ignored.
+# Every link in the form `[ADR N](NNNN-title.md)` outside a fenced code
+# block must point to an earlier ADR than the one it is in, or to that
+# ADR itself, so the log reads in order, and N must be the number of the
+# file it links to. N starts with 1-9. The target holds no space, tab,
+# `/` or `)`, and its optional `#` anchor no space, tab or `)`. A link
+# in the `- Status:` line may point forward, as in `superseded by ADR N`.
+#
+# Once those links are set aside, no other text outside a fenced code
+# block may name an ADR file, in the status line too: not a path such
+# as `./0003-x.md` or `../adr/0003-x.md`, a link with other text, or a
+# name in backticks. An ADR file here is NNNN-, a letter, then letters,
+# digits, `.`, `_` or `-`, and `.md`, which starts no longer name or
+# extension. It is read at the start of a line, after a character that
+# is not part of a path, after a folder `adr/` or after a bare `./`, so
+# a file in another folder is not. A name in a URL, where the text back
+# to a space or a tab holds `://`, is not read either.
 #
 # Usage: scripts/check-adr
 #
@@ -75,9 +86,12 @@ Usage: mise run lint:adr (scripts/check-adr)
 Checks that the ADRs in docs/adr/ are numbered from 1 with no gaps,
 that each title carries its number, that docs/adr/README.md lists them
 all in order, and that each has fewer than 800 words of prose outside
-fenced code blocks, with every fence closed, and that each link to
-another ADR points to an earlier one, except in the status line, and
-names the number of the file it links to.
+fenced code blocks, with every fence closed.
+
+Checks that an ADR refers to another ADR only by a link written as
+[ADR N](NNNN-title.md), and that the link points to an earlier ADR,
+except in the `- Status:` line, and names the number of the file it
+links to. A name inside a URL is not checked.
 
 Exit status: 0 clean, 1 findings, 2 the check could not run.
 EOF2
@@ -85,8 +99,8 @@ EOF2
 
 # COUNT is the awk program that reads one ADR, whose number is the
 # variable self. It prints "words N", "unclosed L" for a fence opened on
-# line L that never closes, and "link L: message" for each link on line
-# L outside a fence that breaks the links rule.
+# line L that never closes, and "link L: message" for each finding on
+# line L outside a fence.
 # shellcheck disable=SC2016 # the dollars are awk's, not the shell's
 COUNT='
     # run(s, c): the number of characters c at the start of s.
@@ -106,21 +120,72 @@ COUNT='
       T = s
       return col
     }
-    # links(s, line, status): report each link to an ADR file in s that
+    # bound(s, n): the first n characters of s end where a name can
+    # start, with no character of a path. The slash is tested apart, as
+    # an escaped slash in a bracket expression also matches a backslash
+    # in some awks. The position is tested, not substr(s, 0, 1), which
+    # some awks read as the first character.
+    function bound(s, n, c) {
+      c = substr(s, n, 1)
+      return n == 0 || !(c == "/" || c ~ /[A-Za-z0-9._-]/)
+    }
+    # reads(before): the name after before is read as an ADR file, as the
+    # header says: not in a URL, and at a bound, after adr/ or after ./.
+    function reads(before, n, i, c) {
+      for (i = length(before); i > 0; i--) if ((c = substr(before, i, 1)) == " " || c == "\t") break
+      if (index(substr(before, i + 1), "://")) return 0
+      n = length(before)
+      if (bound(before, n)) return 1
+      if (substr(before, n - 3) == "adr/") return substr(before, n - 4, 1) == "/" || bound(before, n - 4)
+      return substr(before, n - 1) == "./" && bound(before, n - 2)
+    }
+    # adrname(cand): the start of cand that is an ADR file name, cut at its
+    # .md; "" when there is none.
+    function adrname(cand, i, nxt, after) {
+      for (i = 1; i <= length(cand) - 2; i++) {
+        if (substr(cand, i, 3) != ".md") continue
+        nxt = substr(cand, i + 3, 1)
+        after = substr(cand, i + 4, 1)
+        if (nxt == "" || (nxt == "." && after !~ /[A-Za-z0-9]/)) return substr(cand, 1, i + 2)
+      }
+      return ""
+    }
+    # links(s, line, status): report each link in the form to an ADR that
     # breaks the links rule of ADR 1 item 6; the status line, line 3, may
-    # point forward.
-    function links(s, line, status, m, text, num) {
-      while (match(s, /\[[^]]*\]\([0-9][0-9][0-9][0-9]-[^) \t#]*\.md(#[^)]*)?\)/)) {
+    # point forward. Returns s with each link in the form replaced by a
+    # space, not by nothing, so the text around it does not join into a
+    # name that form() would read as part of a path.
+    function links(s, line, status, out, pre, m, num, text) {
+      out = ""
+      # The pattern is a string, as a slash in a regex literal ends it in
+      # some awks even inside brackets.
+      while (match(s, "\\[ADR [1-9][0-9]*\\]\\([0-9][0-9][0-9][0-9]-[^) \t/#]*\\.md(#[^) \t]*)?\\)")) {
+        pre = substr(s, 1, RSTART - 1)
         m = substr(s, RSTART, RLENGTH)
         s = substr(s, RSTART + RLENGTH)
+        out = out pre " "
         text = substr(m, 2, index(m, "](") - 2)
         num = substr(m, index(m, "](") + 2, 4) + 0
-        if (text ~ /^ADR [0-9][0-9]*$/ && substr(text, 5) + 0 != num) {
+        if (substr(text, 5) + 0 != num) {
           printf "link %d: the text \"%s\" names another ADR than the file it links to, ADR %d\n", line, text, num
         }
         if (num > self && !status) {
           printf "link %d: links to ADR %d, a later ADR\n", line, num
         }
+      }
+      return out s
+    }
+    # form(s, line): report each ADR file named in s, which links() has
+    # cleared of its links, since it is not in the form of ADR 1 item 6.
+    function form(s, line, start, abs, cand, name) {
+      start = 1
+      while (match(substr(s, start), /[0-9][0-9][0-9][0-9]-[A-Za-z][A-Za-z0-9._-]*/)) {
+        abs = start + RSTART - 1
+        cand = substr(s, abs, RLENGTH)
+        start = abs + RLENGTH
+        name = adrname(cand)
+        if (name == "" || !reads(substr(s, 1, abs - 1))) continue
+        printf "link %d: \"%s\": write a link to an ADR file as [ADR N](NNNN-title.md), with the text ADR N, no path and no quoted title, also for a name in backticks\n", line, name
       }
     }
     BEGIN { lcol = -1; prevblank = 1 }
@@ -171,7 +236,7 @@ COUNT='
       }
       words += NF
       prevblank = blank
-      links(t, NR, NR == 3 && t ~ /^- Status:/)
+      form(links(t, NR, NR == 3 && t ~ /^- Status:/), NR)
     }
     END {
       printf "words %d\n", words
