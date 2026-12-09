@@ -43,7 +43,7 @@ If a history scan fails because an object is missing, check out the branch in a 
 CI already uses full checkouts.
 
 CI runs only the public tiers.
-The private tier runs wherever a private list exists: in the git hooks, if turned on, and when a contributor or maintainer runs the check by hand.
+The private tier runs wherever a private list exists: in the git hooks, which `mise install` turns on, and when a contributor or maintainer runs the check by hand.
 If `CECH_PRIVATE_TERMS` is set but is not a readable file, the check cannot run, and its error leaves out the path; without either default file, the private tier is skipped and the check says so.
 The gate scans files and diffs without unpacking archives.
 

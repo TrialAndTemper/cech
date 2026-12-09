@@ -33,7 +33,7 @@ You need git, and [mise](https://mise.jdx.dev/getting-started.html) 2026.10.3 or
 mise installs the exact tool versions pinned in `mise.toml` and runs the gates as tasks ([ADR 5](docs/adr/0005-gates-and-tool-pins.md)).
 On Windows, use Git Bash: the tasks run with `sh`.
 
-In a new clone, trust the repository's `mise.toml` and install the tools:
+In a new clone, trust the repository's `mise.toml` and install the tools, which also turns on the [git hooks](#git-hooks):
 
 ```sh
 mise trust
@@ -122,16 +122,18 @@ It runs no agent; [Evals](docs/reference/evals.md) says what it checks, what an 
 `mise run lint:plugins` builds `cech` from the checkout and runs `cech validate` offline as part of `check`.
 Warnings and errors follow the [CLI reference](docs/reference/cli.md#cech-validate).
 
-### Optional git hooks
+### Git hooks
 
-The hooks in `scripts/hooks/` run some of the gates before git records a commit or sends a push:
-
-```sh
-git config core.hooksPath scripts/hooks
-```
+The hooks in `scripts/hooks/` run some of the gates before git records a commit or sends a push.
+`mise install` turns them on: it sets `core.hooksPath` to `scripts/hooks` in your clone, unless git already has a hooks path, from your clone or your global config.
+The path is relative, so each worktree runs the hooks in its own checkout.
 
 `pre-commit` runs the term check, lint and format checks on what is staged, `commit-msg` checks the message, and `pre-push` runs the term check on what the push sends; none runs the tests or the checks that need the network.
-They save a round trip to CI, but they are a convenience: no rule lives only in a hook, and CI is the authority for every rule but the [private term tier](#a-private-term-list), which CI never runs.
+They save a round trip to CI, which is the authority for every rule but the [private term tier](#a-private-term-list).
+
+To skip the hooks for one commit or push, pass `--no-verify`.
+To turn them off for good, set `core.hooksPath` to another folder, such as `.git/hooks`, and `mise install` leaves it alone.
+If you set it to an absolute path before, every worktree runs that one checkout's hooks: run `git config --unset core.hooksPath`, then `mise install`.
 
 ## Writing
 
@@ -280,8 +282,8 @@ Put one case-insensitive regular expression in Go's RE2 syntax on each line; a l
 A hit names the file, the line and the term's line number in the list, never the term.
 The allowlists and the inline marker do not apply to this tier: fix a false positive in the list itself, for example with a narrower expression.
 If `CECH_PRIVATE_TERMS` is set but is not a readable file, the check stops with an error that leaves out the path; without either default file, this tier is skipped, and the check says so.
-CI never runs this tier; it runs only in the optional git hooks and when you run the check yourself.
-If you keep a list, turn the [hooks](#optional-git-hooks) on: `pre-push` stops a push that would make a term public, unless you push with `--no-verify`.
+CI never runs this tier; it runs only in the git hooks and when you run the check yourself.
+If you keep a list, leave the [hooks](#git-hooks) on: `pre-push` stops a push that would make a term public, unless you push with `--no-verify`.
 Keep the list in `~/.config/cech/private-terms.txt`: the hooks then find it in every clone and worktree, even when an editor or another git client starts them without your shell profile, which a variable set only in your profile does not reach.
 Do not set `CECH_PRIVATE_TERMS` in mise's config, since mise's value overrides one given on the command line.
 

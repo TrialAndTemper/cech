@@ -1,7 +1,7 @@
 #!/bin/sh
-# Optional hook (ADR 5): runs the pre-push gate through mise, which
+# Git hook (ADR 5 item 4): runs the pre-push gate through mise, which
 # checks only what the push sends, since a pushed term is public (ADR 4).
-# Enable with: git config core.hooksPath scripts/hooks
+# mise install turns it on unless core.hooksPath is set; see mise.toml.
 set -eu
 command -v mise > /dev/null 2>&1 || {
   echo "pre-push: mise not found; install it, then run mise trust and mise install" >&2

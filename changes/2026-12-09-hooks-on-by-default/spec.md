@@ -1,14 +1,14 @@
 # The git hooks on by default
 
 `mise install` turns CECH's git hooks on in a clone where git has no hooks path in any config, so that a contributor gets the private term tier before each push without a step to remember ([ADR 5](../../docs/adr/0005-gates-and-tool-pins.md) item 4).
-A contributor can still skip the hooks once with `--no-verify`, or turn them off for good by setting `core.hooksPath` to another value, as [CONTRIBUTING.md](../../CONTRIBUTING.md#optional-git-hooks) says.
+A contributor can still skip the hooks once with `--no-verify`, or turn them off for good by setting `core.hooksPath` to another value, as [CONTRIBUTING.md](../../CONTRIBUTING.md#git-hooks) says.
 
 ## Acceptance criteria
 
-1. WHEN `mise install` runs in a clone where git has no `core.hooksPath` in any config, THEN it sets `core.hooksPath` to `scripts/hooks`.
-   Test: to be written
+1. WHEN `mise install` runs in a clone where git has no `core.hooksPath` in any config, THEN it sets `core.hooksPath` to `scripts/hooks` and says so.
+   Test: `test/tasks.bats` "mise install turns the git hooks on"
 2. WHEN `mise install` runs in a clone where git already has a `core.hooksPath` in any config, to any value, THEN it leaves that value as it is.
-   Test: to be written
+   Test: `test/tasks.bats` "mise install keeps a hooks path the clone sets"; a path in the global or system config takes the same branch, since `git config --get` reads every config.
 3. The `[hooks]` command in `mise.toml` runs with `sh -c` on every platform, so on Windows it runs under Git Bash, not cmd.
    Test: to be written
 

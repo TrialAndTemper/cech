@@ -22,6 +22,8 @@ Probed with mise 2026.10.3 on 2026-10-19:
 - `mise lock` records each tool's download and checksum per platform, and with `locked` set an install fails on an unlocked version or a checksum mismatch;
 - `minimum_release_age` applies when mise resolves a version, not to an exact version given by hand.
 
+Probed with mise 2026.10.3 and 2026.12.3 on 2026-12-09: `mise install` runs `postinstall` even with nothing to install.
+
 ## Decision
 
 1. **One entry point: mise.**
@@ -34,8 +36,9 @@ Probed with mise 2026.10.3 on 2026-10-19:
    A rule CI cannot check is guidance in the contributing guide, not described as enforced.
 3. **Bypass.**
    The maintainers team is exempt from review, and the gates are bypassed only to repair `main` or a gate, with an issue saying why.
-4. **Hooks are a convenience.**
-   Optional git hooks run some of the gates before a commit or a push; no rule exists only in a hook.
+4. **Hooks are on by default.**
+   Git hooks run some gates before commits and pushes; `mise install` turns them on unless a hooks path is set.
+   A contributor may skip or turn them off: no gate lives only in a hook.
 5. **The gates.**
    A gate is a check that must pass before a change merges.
    Each check an ADR asks for becomes one once what it checks exists; this ADR adds checks of CECH's scripts, workflows and links.
@@ -46,10 +49,10 @@ Probed with mise 2026.10.3 on 2026-10-19:
    Pull requests from forks run on `pull_request`, never `pull_request_target`, and never receive secrets.
    Jobs that need secrets run only on branches in the repository, and a secret reaches only the step that needs it.
 7. **Scheduled jobs are not gates.**
-   Jobs such as probes of harness behaviour run on a schedule, open an issue on failure, and never block a pull request.
+   Jobs such as harness probes run on a schedule, open an issue on failure, and never block a pull request.
 8. **Exact versions.**
    Every tool that builds or checks CECH is pinned to an exact version in `mise.toml`, and the lockfile records each download's checksum, or a Go tool's version, which the Go checksum database checks.
-   The harnesses are not pinned: CECH tests its work against them, but does not build with them.
+   The harnesses are not pinned: CECH tests against them but does not build with them.
 9. **Locked installs.**
    CI installs an exact mise version, then the tools with `locked` set, and `mise.toml` names the oldest mise it accepts.
 10. **Bumps wait a week.**
@@ -63,6 +66,7 @@ Probed with mise 2026.10.3 on 2026-10-19:
 ## Options considered
 
 - **Hooks as the gate:** skipped with `--no-verify`, absent on web edits.
+- **Hooks off until turned on by hand:** a contributor who forgets gets no private term check before a push.
 - **A shell script as the entry point, with mise optional:** contributors without mise install each pin by hand, and the two ways drift apart.
 - **Another task runner (make, just):** it would still need a second tool to install the pins.
 - **CI steps written straight into workflow files:** local runs drift from CI.

@@ -187,7 +187,16 @@ run = "rumdl fmt ."
 description = "Let shfmt rewrite the shell code"
 run = "scripts/check-shell fix"
 
-# Hooks (ADR 5): scripts/hooks/ runs these tasks.
+# Git hooks (ADR 5 item 4): mise install turns them on, unless git
+# already has a hooks path, which a contributor may set to turn them
+# off. mise runs the command from the project root, and the path is
+# relative, so each worktree runs its own scripts/hooks. The command
+# names sh, since on Windows mise would run it with cmd. It says when
+# it turns the hooks on, so a contributor knows they run.
+[hooks]
+postinstall = { run = 'git config --get core.hooksPath > /dev/null || { git config core.hooksPath scripts/hooks && echo "git hooks on: core.hooksPath set to scripts/hooks; see CONTRIBUTING.md"; }', shell = "sh -c" }
+
+# The tasks that scripts/hooks/ runs.
 
 [tasks.commit-msg]
 description = "commit-msg hook: the term check and the commit message gate on a message"

@@ -9,8 +9,9 @@
 # other ways, such as a task whose command changes in mise.toml, or the
 # line in ci.yml that runs commits, show in the diff and were checked
 # by hand; the one exception is the line in ci.yml that runs check:os,
-# which the case that guards mise also runs. The vuln task never blocks
-# a merge (ADR 16 item 3), so it has no case.
+# which the case that guards mise also runs. Two cases guard the
+# [hooks] table in mise.toml, which turns the hooks on. The vuln task
+# never blocks a merge (ADR 16 item 3), so it has no case.
 #
 # Requires: mise and bats (run it with `mise run test`), git >= 2.28
 # (init -b), and what the gates require.
@@ -340,6 +341,38 @@ add_remote() {
   refute_output_has "${SECRET}"
   assert_status 1
   assert_output_has "private-term-1"
+}
+
+# mise_install: run mise install offline in the case's repository,
+# where the tools are already installed, without the lockfile's online
+# check.
+mise_install() {
+  run env MISE_OFFLINE=1 MISE_LOCKFILE=false mise install
+}
+
+# Guards the [hooks] table in mise.toml, which turns the git hooks on:
+# an edit that breaks its command, or a mise bump after which install
+# no longer runs postinstall, leaves a new clone without the hooks. A
+# failing hook only warns, so the case checks the setting, not the
+# status alone.
+@test "mise install turns the git hooks on" {
+  mise_install
+  assert_status 0
+  assert_output_has "git hooks on: core.hooksPath set to scripts/hooks"
+  run git config --get core.hooksPath
+  assert_output_is "scripts/hooks"
+}
+
+# Guards the condition in the [hooks] table: without it, mise install
+# would replace a hooks path the contributor set, which may be how they
+# turned the hooks off. Review would likely miss its loss, since
+# nothing fails: the hooks just come back on.
+@test "mise install keeps a hooks path the clone sets" {
+  git config core.hooksPath .git/hooks
+  mise_install
+  assert_status 0
+  run git config --get core.hooksPath
+  assert_output_is ".git/hooks"
 }
 
 # Guards a change to check-shell or staged-tree after which check-shell
