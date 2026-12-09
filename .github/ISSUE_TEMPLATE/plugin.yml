@@ -2,10 +2,9 @@ name: Plugin
 description: A new plugin and its skill, as a decided design to challenge.
 labels: [triage, proposal]
 body:
-  # One plugin holds one skill with the same name (ADR 11). Only a maintainer
-  # moves an issue on from triage, and a plugin's owner needs write access
-  # or the CECH maintainers own it (ADR 13). Several answers become eval
-  # cases (ADR 25).
+  # One plugin holds one skill with the same name (ADR 11). A plugin needs an
+  # owner who answers for it, or the CECH maintainers own it (ADR 13).
+  # Several answers become eval cases (ADR 25).
   - type: markdown
     attributes:
       value: |
@@ -69,6 +68,7 @@ body:
       description: At least three prompts that should load the skill, one per line. Mark one `(hard)`, a prompt that avoids the words of the description; see [The cases](https://github.com/TrialAndTemper/cech/blob/main/docs/guides/plugin-evals.md#the-cases).
       placeholder: |
         Write the commit message for what I staged.
+        Commit these changes with a good message.
         (hard) Wrap this up so I can push it.
     validations:
       required: true
@@ -79,6 +79,7 @@ body:
       description: At least three prompts that should not load the skill, one per line. Mark one `(hard)`, a near miss close to the skill's subject but outside it; see [The cases](https://github.com/TrialAndTemper/cech/blob/main/docs/guides/plugin-evals.md#the-cases).
       placeholder: |
         Rename this function.
+        Write a README for this project.
         (hard) Explain what this old commit changed.
     validations:
       required: true
@@ -88,6 +89,7 @@ body:
       label: Leave alone
       # ADR 25 item 1: a control case.
       description: At least one task, in a project that uses the skill, whose result the skill must not change.
+      placeholder: Add a test for the config parser.
     validations:
       required: true
   - type: dropdown
@@ -118,11 +120,11 @@ body:
       # whether the skill is managed-only (ADR 22 item 3), which the answers
       # above settle except for reviewer agents and roles.
       description: |
-        Leave empty if none apply.
+        A role is a kind of skill that other skills rely on, such as `issue-tracker`. Leave empty if none apply.
         - The roles the skill fills or uses; a role not yet in `data/marketplace.toml` is also a proposal to add it, with what it means.
         - For each role it uses, what it does when no skill is bound to the role.
         - The plugins it depends on, only where it needs one exact skill, and why.
-        - If it uses reviewer agents or roles: whether the skill still does what it claims as a plain copy without them, and if not, what the copy lacks.
+        - If it uses reviewer agents or roles: whether the skill still does what it claims when someone copies only its folder into a project, without CECH or other plugins, and if not, what that copy lacks.
   - type: dropdown
     id: effects
     attributes:
@@ -141,8 +143,8 @@ body:
     id: effects-details
     attributes:
       label: Data and side effects, details
-      # ADR 17 item 1: no secrets in a project's committed files.
-      description: For each item chosen above, what exactly and why the skill needs it. Credentials come from the machine, never from a committed file. Leave empty for Nothing beyond the conversation.
+      # ADR 17 item 1: `.cech/` holds no secrets.
+      description: For each item chosen above, what exactly and why the skill needs it. Credentials come from the user's environment or keychain, never from a committed file. Leave empty for Nothing beyond the conversation.
   - type: textarea
     id: why-cech
     attributes:
@@ -167,7 +169,7 @@ body:
     attributes:
       label: Source
       # ADR 23 item 1: when in doubt, it is a fork.
-      description: Where the skill's idea and text come from. In doubt, it is a fork.
+      description: Where the skill's idea and text come from. If in doubt, it is a fork.
       options:
         - Original, my own idea in my own words
         - Based on a published idea, not its wording
@@ -179,16 +181,18 @@ body:
     id: source-details
     attributes:
       label: Source details
-      # ADR 3 items 3 and 4 set credit, consent and accepted licences.
+      # ADR 3 items 3 and 4 set credit, consent and accepted licences; ADR 23
+      # item 3 sets a fork's source note.
       description: |
         Leave empty for original work.
         - A published idea: a link to cite.
         - Unpublished work: whose it is and whether they agree; without their agreement the idea stays out.
-        - A fork: the upstream's URL, the paths, the commit, and its licence as an SPDX id, which must be permissive, not copyleft.
+        - A fork: the upstream's URL, the paths, the commit, and its licence as an SPDX id such as MIT or Apache-2.0, which must be permissive, not copyleft.
   - type: dropdown
     id: builder
     attributes:
       label: Who builds it
+      description: Building it means writing the skill, its eval cases and their recorded runs on each harness; see [Write a plugin's evals](https://github.com/TrialAndTemper/cech/blob/main/docs/guides/plugin-evals.md).
       options:
         - I will build it
         - I would like someone else to build it
@@ -197,14 +201,14 @@ body:
   - type: input
     id: owners
     attributes:
-      label: Proposed owner and maintainers
-      # ADR 13: an owner with write access, or the CECH maintainers.
-      description: GitHub user names. The owner answers for the plugin; with no individual owner, the CECH maintainers own it. Naming someone here does not request write access for them.
+      label: Proposed owner and plugin maintainers
+      # ADR 13: an owner who answers for it, or the CECH maintainers.
+      description: GitHub user names of the owner, who answers for the plugin, and of anyone who helps maintain it. With no individual owner, the CECH maintainers own it. Naming someone here does not request write access for them.
   - type: textarea
     id: out-of-scope
     attributes:
       label: Out of scope
-      description: What the skill leaves alone on purpose.
+      description: What the skill does not cover, on purpose.
     validations:
       required: true
   - type: checkboxes
@@ -215,7 +219,7 @@ body:
       options:
         - label: I searched the issues and Discussions for this plugin.
           required: true
-        - label: The skill does what it claims on every harness CECH supports, Claude Code and Codex today.
+        - label: The skill is designed to do what it claims on every harness CECH supports, Claude Code and Codex today.
           required: true
         - label: The examples use invented data, such as example.com and acme, and nothing from a private organisation.
           required: true

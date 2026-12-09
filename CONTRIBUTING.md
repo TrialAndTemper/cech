@@ -211,10 +211,10 @@ A maintainer then gives it one status label at a time, replacing the last:
 | `todo` | Ready: someone could start without more questions |
 | `in progress` | Someone owns it and is working on it |
 
-A new plugin is proposed with the Plugin form, which proposes its skill too ([ADR 11](docs/adr/0011-one-plugin-one-skill.md)).
+A new plugin is proposed with the [Plugin form](https://github.com/TrialAndTemper/cech/issues/new?template=plugin.yml), which proposes its skill too ([ADR 11](docs/adr/0011-one-plugin-one-skill.md)).
 The form asks for a decided design: the skill's rules, the prompts that should and should not load it, and the options rejected; several answers become the plugin's eval cases ([ADR 25](docs/adr/0025-evals.md)).
 Maintainers challenge the design in the issue's comments, and the person who filed it answers there or edits the issue.
-A maintainer moves an accepted proposal to `todo` only once it names an owner with write access, or the maintainers agree to own the plugin ([ADR 13](docs/adr/0013-attribution.md)); until then it stays in `backlog`, where a maintainer may add `help wanted`.
+A maintainer moves an accepted plugin proposal to `todo` only once it names an owner, or the maintainers agree to own the plugin ([ADR 13](docs/adr/0013-attribution.md)); until then it stays in `backlog`, where a maintainer may add `help wanted`.
 Proposing a plugin does not grant write access.
 
 When an issue is finished, a maintainer removes its status label.
