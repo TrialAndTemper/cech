@@ -1,5 +1,7 @@
 # ADR link form
 
+Implemented 2026-12-14; not maintained: the code and its tests are current.
+
 `scripts/check-adr`, run as `mise run lint:adr` and by the pre-commit hook, also holds ADRs to the form of ADR 1 item 6, `[ADR N](NNNN-title.md)`, for each reference to an ADR file; see [issue 106](https://github.com/TrialAndTemper/cech/issues/106).
 
 ## Acceptance criteria
