@@ -2,7 +2,7 @@
 
 **Problem:** you have a skill to share, and need it in CECH's marketplace or your extension's, where both harnesses, Claude Code and Codex, can install it.
 
-**Solution:** in the marketplace repository, write the skill's `SKILL.md` and the plugin's `plugin.json`, the only two files you write by hand.
+**Solution:** in the marketplace repository, write the skill's `SKILL.md` and the plugin's `plugin.json`, the only two files you write yourself; `cech build` generates the rest.
 `cech build` then fills in the rest of `plugin.json` and writes the catalogue, and `cech validate` checks the plugin against CECH's rules and the Agent Skills specification.
 Add the plugin's evals, and every gate passes.
 
@@ -42,9 +42,9 @@ This guide adds `acme-commits` to the `writing` category of the `acme` extension
 <marketplace root>/
   data/marketplace.toml
   plugins/writing/acme-commits/
-    .claude-plugin/plugin.json      hand-written, then filled in by cech build
+    .claude-plugin/plugin.json      you write it, cech build fills in fields
     skills/acme-commits/
-      SKILL.md                      hand-written
+      SKILL.md                      you write it
 ```
 
 The plugin holds one skill with the plugin's name ([A marketplace](../reference/marketplace.md#layout)).
@@ -136,7 +136,7 @@ created plugins/writing/acme-commits/skills/acme-commits/LICENSE
 ```
 
 `plugin.json` now has the `description` from `SKILL.md` and the `version` `0.0.0-dev`, the catalogue lists the plugin, and the skill folder has a copy of the root `LICENSE` ([Generated files](../reference/generated-files.md)).
-Commit the generated files with your sources, and never edit them by hand.
+Commit the generated files with your sources, and never edit them yourself: the next build overwrites them.
 
 ## Validate the plugin
 
