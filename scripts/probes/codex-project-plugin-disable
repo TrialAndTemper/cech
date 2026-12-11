@@ -30,11 +30,11 @@ printf '[projects."%s"]\ntrust_level = "trusted"\n' "${project}" > "${PROBE_HOME
 must "Codex did not add the local marketplace" codex plugin marketplace add "${mkt}"
 must "Codex did not install the user plugin" codex plugin add acme-probe@acme
 must "Codex did not print the initial prompt" codex debug prompt-input hi
-expect_out quillfeather "Codex did not load the user plugin"
+codex_skill acme-probe:acme-probe "Codex did not load the user plugin"
 
 mkdir -p -- .codex || die "cannot create the project's .codex"
 printf '[plugins."acme-probe@acme"]\nenabled = false\n' > .codex/config.toml ||
   die "cannot write the project config"
 must "Codex did not print the prompt after the override" codex debug prompt-input hi
-refuse_out quillfeather "Codex loaded the user plugin despite the project's false override"
+no_codex_skill acme-probe:acme-probe "Codex loaded the user plugin despite the project's false override"
 probe_ok

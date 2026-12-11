@@ -24,12 +24,12 @@ agents/probe-reviewer.toml. Add it with codex plugin marketplace add \
 <dir> and codex plugin add probe@probe-mkt. In a project that \
 $CODEX_HOME/config.toml marks with [projects."<path>"] trust_level = \
 "trusted", put a third agent, as a TOML file, in .codex/agents/. Give \
-the skill and each agent a description holding a word found nowhere \
-else. In the project, run codex debug prompt-input hi, and search its \
-output for the four words."""
-expect = "The words of the skill and of the agent in .codex/agents/ are in the prompt; neither plugin agent's word is."
+each agent a description holding a word found nowhere else. In the \
+project, run codex debug prompt-input hi, and search its skills list \
+for probe:probe and its output for the three words."""
+expect = "The skills list has probe:probe, and the prompt has the word of the agent in .codex/agents/ but neither plugin agent's word."
 unattended = true
-verified = { version = "0.166.0", date = 2026-10-29 }
+verified = { version = "0.176.0", date = 2026-12-11 }
 
 [[codex-plugin-agents.sources]]
 source = "https://learn.chatgpt.com/docs/agent-configuration/subagents"
@@ -75,16 +75,16 @@ summary = "Codex installs and loads a plugin whose plugin.json has a metadata ob
 decision = "ADR 13 item 2"
 probe = """
 With an empty CODEX_HOME, make a local marketplace probe-mkt whose \
-plugin probe holds skills/probe/SKILL.md, with a description holding a \
-word found nowhere else, and whose .claude-plugin/plugin.json has \
-"metadata": {"maintainers": ["octocat", "hubot"]}. Add it with codex \
-plugin marketplace add <dir> and codex plugin add probe@probe-mkt, run \
-codex plugin list, and search the output of codex debug prompt-input hi \
-for the word. Search the output of every command, but only the stderr \
+plugin probe holds skills/probe/SKILL.md, and whose \
+.claude-plugin/plugin.json has "metadata": {"maintainers": ["octocat", \
+"hubot"]}. Add it with codex plugin marketplace add <dir> and codex \
+plugin add probe@probe-mkt, run codex plugin list, and search the \
+skills list in the output of codex debug prompt-input hi for \
+probe:probe. Search the output of every command, but only the stderr \
 of the last, for deprecat, in any case."""
-expect = "codex plugin list shows probe@probe-mkt as installed and enabled, the word is in the prompt, and no command prints a deprecation warning."
+expect = "codex plugin list shows probe@probe-mkt as installed and enabled, the prompt's skills list has probe:probe, and no command prints a deprecation warning."
 unattended = true
-verified = { version = "0.166.0", date = 2026-10-29 }
+verified = { version = "0.176.0", date = 2026-12-11 }
 
 [claude-code-dependency-marketplace]
 harness = "claude-code"
@@ -124,18 +124,18 @@ own state (ADR 15 item 2)."""
 decision = "ADR 19 item 8"
 probe = """
 With an empty CODEX_HOME, make a local git marketplace core, tagged \
-v1.0.0, listing the plugins hello and kit, each with a skill whose \
-description holds a word found nowhere else. In a project that \
-$CODEX_HOME/config.toml marks with [projects."<path>"] trust_level = \
-"trusted", declare core in .codex/config.toml as [marketplaces.core] \
-with source_type = "git", source = "file://<dir>" and ref = "v1.0.0", \
-and enable hello@core. In the project, run codex plugin list, then \
-codex plugin marketplace upgrade and codex plugin list. Then enable \
-kit@core too, and run codex plugin marketplace upgrade, codex plugin \
-list and codex debug prompt-input hi."""
-expect = "The first codex plugin list fails; after the first upgrade, hello@core is installed and enabled and kit@core is not installed; after kit@core is enabled and the upgrade runs again, kit@core is still not installed, and only hello's word is in the prompt."
+v1.0.0, listing the plugins hello and kit, each with a skill named \
+after the plugin. In a project that $CODEX_HOME/config.toml marks with \
+[projects."<path>"] trust_level = "trusted", declare core in \
+.codex/config.toml as [marketplaces.core] with source_type = "git", \
+source = "file://<dir>" and ref = "v1.0.0", and enable hello@core. In \
+the project, run codex plugin list, then codex plugin marketplace \
+upgrade and codex plugin list. Then enable kit@core too, and run codex \
+plugin marketplace upgrade, codex plugin list and codex debug \
+prompt-input hi."""
+expect = "The first codex plugin list fails; after the first upgrade, hello@core is installed and enabled and kit@core is not installed; after kit@core is enabled and the upgrade runs again, kit@core is still not installed, and the prompt's skills list has hello:hello but not kit:kit."
 unattended = true
-verified = { version = "0.166.0", date = 2026-11-06 }
+verified = { version = "0.176.0", date = 2026-12-11 }
 
 [codex-project-skill-switch]
 harness = "codex"
@@ -152,16 +152,15 @@ With an empty CODEX_HOME, make a local marketplace probe-mkt whose \
 plugin probe holds skills/probe/SKILL.md, and add it with codex plugin \
 marketplace add <dir> and codex plugin add probe@probe-mkt. Put a \
 personal copy, a skill named probe, in $HOME/.agents/skills/probe/. \
-Give the plugin's skill and the copy each a description holding a word \
-found nowhere else. In a project that $CODEX_HOME/config.toml marks \
+In a project that $CODEX_HOME/config.toml marks \
 with [projects."<path>"] trust_level = "trusted", put two \
 [[skills.config]] entries with enabled = false in .codex/config.toml, \
 one with name = "probe" and one with the copy's SKILL.md as path, and \
 run codex debug prompt-input hi. Then move the two entries to the end \
 of $CODEX_HOME/config.toml, empty .codex/config.toml, and run it again."""
-expect = "With the entries in the project's config, both words are in the prompt; with them in the user's config, only the plugin's word is."
+expect = "With the entries in the project's config, the prompt's skills list has both probe:probe and probe; with them in the user's config, it has only probe:probe."
 unattended = true
-verified = { version = "0.166.0", date = 2026-11-06 }
+verified = { version = "0.176.0", date = 2026-12-11 }
 
 [[codex-project-skill-switch.sources]]
 source = "https://learn.chatgpt.com/docs/build-skills"
@@ -414,14 +413,14 @@ summary = "A trusted project's plugins entry with enabled = false suppresses a p
 decision = "ADR 19 item 6"
 probe = """
 With an empty CODEX_HOME, mark a new Git project trusted there. Make a \
-local marketplace acme that lists acme-probe, with a skill that mentions \
-quillfeather in its description. Add the marketplace and install \
-acme-probe@acme with codex plugin add. In the project run codex debug \
-prompt-input hi. Put enabled = false under [plugins."acme-probe@acme"] \
-in .codex/config.toml and repeat the prompt dump."""
-expect = "The skill's description appears in the first prompt and is absent after the project disables the plugin."
+local marketplace acme that lists acme-probe, with a skill named \
+acme-probe. Add the marketplace and install acme-probe@acme with codex \
+plugin add. In the project run codex debug prompt-input hi. Put \
+enabled = false under [plugins."acme-probe@acme"] in \
+.codex/config.toml and repeat the prompt dump."""
+expect = "The prompt's skills list has acme-probe:acme-probe in the first dump and not after the project disables the plugin."
 unattended = true
-verified = { version = "0.171.0", date = 2026-11-29 }
+verified = { version = "0.176.0", date = 2026-12-11 }
 
 [codex-root-plugin-manifest]
 harness = "codex"
@@ -436,9 +435,9 @@ SessionStart hook at hooks/hooks.json, and add an Agent Plugins 1.0 \
 manifest at plugin.json to just the second one. Check both skills with \
 codex debug prompt-input hi. Send initialize, initialized and hooks/list \
 over stdio to codex app-server in the project."""
-expect = "Both skills appear in the prompt, but hooks/list reports the first plugin's hook alone."
+expect = "Both skills appear in the prompt's skills list, but hooks/list reports the first plugin's hook alone."
 unattended = true
-verified = { version = "0.172.0", date = 2026-12-03 }
+verified = { version = "0.176.0", date = 2026-12-11 }
 
 [[codex-root-plugin-manifest.sources]]
 source = "https://developers.openai.com/plugins/build/plugins"

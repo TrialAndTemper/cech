@@ -71,8 +71,8 @@ must "codex plugin marketplace add failed" codex plugin marketplace add "${SCRAT
 must "codex plugin add classic failed" codex plugin add classic@probe-mkt
 must "codex plugin add portable failed" codex plugin add portable@probe-mkt
 must "codex debug prompt-input failed" codex debug prompt-input hi
-expect_out citrinefeather "the classic skill is missing"
-expect_out quartzfeather "the portable skill is missing"
+codex_skill classic:classic "the classic skill is missing"
+codex_skill portable:portable "the portable skill is missing"
 
 # Wait for initialization and the list response before closing stdin.
 mkfifo -- "${SCRATCH}/in" "${SCRATCH}/rpc" || die "cannot create app-server pipes"

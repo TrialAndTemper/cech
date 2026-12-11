@@ -55,13 +55,13 @@ cp -- "${PROBE_HOME}/.codex/config.toml" "${SCRATCH}/user.toml" || die "cannot k
 : > .codex/config.toml || die "cannot write .codex/config.toml"
 switch_off .codex/config.toml
 must "codex debug prompt-input failed" codex debug prompt-input hi
-expect_out quillfeather "the plugin's word is not in the prompt"
-expect_out tidewater "the personal copy's word is not in the prompt, so the project's config turned it off"
+codex_skill probe:probe "the plugin's skill is not in the prompt"
+codex_skill probe "the personal copy is not in the prompt, so the project's config turned it off"
 
 : > .codex/config.toml || die "cannot empty .codex/config.toml"
 cp -- "${SCRATCH}/user.toml" "${PROBE_HOME}/.codex/config.toml" || die "cannot write config.toml"
 switch_off "${PROBE_HOME}/.codex/config.toml"
 must "codex debug prompt-input failed" codex debug prompt-input hi
-expect_out quillfeather "the plugin's word is not in the prompt with the user's switch"
-refuse_out tidewater "the user's config does not turn off the personal copy"
+codex_skill probe:probe "the plugin's skill is not in the prompt with the user's switch"
+no_codex_skill probe "the user's config does not turn off the personal copy"
 probe_ok

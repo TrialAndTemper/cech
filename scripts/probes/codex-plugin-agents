@@ -51,7 +51,7 @@ printf '[projects."%s"]\ntrust_level = "trusted"\n' "${project}" > "${PROBE_HOME
 must "codex plugin marketplace add failed" codex plugin marketplace add "${SCRATCH}/mkt"
 must "codex plugin add failed" codex plugin add probe@probe-mkt
 must "codex debug prompt-input failed" codex debug prompt-input hi
-expect_out quillfeather "the skill's word is not in the prompt"
+codex_skill probe:probe "the plugin's skill is not in the prompt"
 expect_out tidewater "the word of the agent in .codex/agents/ is not in the prompt"
 refuse_out inkwell "the word of the plugin's Markdown agent is in the prompt"
 refuse_out lanternfish "the word of the plugin's TOML agent is in the prompt"
