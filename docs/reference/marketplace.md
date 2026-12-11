@@ -1,6 +1,7 @@
 # A marketplace
 
 What `cech build` reads in a marketplace, CECH or an extension, and the rules it holds the marketplace to ([ADR 12](../adr/0012-categories-and-names.md)).
+[Add a plugin](../guides/add-a-plugin.md) walks through adding one.
 
 ## Layout
 
