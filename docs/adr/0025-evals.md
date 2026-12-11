@@ -8,7 +8,7 @@
 
 A skill's claims must hold on every harness CECH supports ([ADR 10](0010-claude-code-and-codex-from-one-source.md) item 4).
 Evals serve CECH and every extension, which reuses CECH's tooling ([ADR 8](0008-a-marketplace-you-extend-not-fork.md) item 4).
-An agent learns of a skill from its description and from routing rows in `AGENTS.md` files.
+An agent learns of a skill from the harness's list of skills and from routing rows in `AGENTS.md` files.
 A task the skill should not change exposes a runner or grader that credits the skill with an effect it does not have.
 
 Checked on 2026-10-29 with Claude Code 2.1.312 and Codex CLI 0.165.0:
@@ -19,6 +19,7 @@ Checked on 2026-10-29 with Claude Code 2.1.312 and Codex CLI 0.165.0:
 - Both read the root `AGENTS.md` at start; Claude Code reads a nested one only after reading a file beside it, and Codex only when started in its folder or below.
 - In probes of one skill, prompts avoiding the description's words loaded it in 6 of 9 runs on Claude Code and 3 of 9 on Codex; with a routing row in the root `AGENTS.md`, 9 and 4 of 9.
   Prompts using its words loaded it almost always.
+- Both listed each skill's name and description; Codex CLI 0.176.0, checked on 2026-12-11, lists only its name and path (`codex-skill-descriptions` in the harness data file).
 
 ## Decision
 

@@ -33,6 +33,7 @@ func TestFile(t *testing.T) {
 		"codex-project-marketplace-tag",
 		"codex-project-plugin-disable",
 		"codex-read-outside-workspace",
+		"codex-skill-descriptions",
 		"codex-skill-load",
 		"codex-skill-load-event",
 	} {

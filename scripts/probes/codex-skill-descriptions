@@ -1,0 +1,39 @@
+#!/bin/sh
+# Probe of the harness data entry codex-skill-descriptions (ADR 9 item
+# 4): Codex lists each skill in the model's prompt by name and path,
+# without its description (ADR 25 item 3). The steps are the entry's
+# probe.
+#
+# Usage: scripts/probes/codex-skill-descriptions
+#
+# Requires: codex, git.
+#
+# Exit status: 0 the expected result, 1 another, 2 the probe could not
+# run.
+
+set -eu
+
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+readonly ROOT
+[ -r "${ROOT}/scripts/lib/common.sh" ] && [ -r "${ROOT}/scripts/lib/probe.sh" ] || {
+  printf 'codex-skill-descriptions: cannot read scripts/lib/common.sh or probe.sh\n' >&2
+  exit 2
+}
+# shellcheck source=../lib/common.sh
+. "${ROOT}/scripts/lib/common.sh"
+# shellcheck source=../lib/probe.sh
+. "${ROOT}/scripts/lib/probe.sh"
+PROG=codex-skill-descriptions
+readonly PROG
+
+probe_start codex
+write_marketplace "${SCRATCH}/mkt" probe-mkt probe
+write_plugin "${SCRATCH}/mkt/plugins/probe" probe quillfeather
+new_project "${SCRATCH}/project"
+
+must "codex plugin marketplace add failed" codex plugin marketplace add "${SCRATCH}/mkt"
+must "codex plugin add failed" codex plugin add probe@probe-mkt
+must "codex debug prompt-input failed" codex debug prompt-input hi
+codex_skill probe:probe "the plugin's skill is not in the prompt"
+refuse_out quillfeather "the skill's description is in the prompt"
+probe_ok

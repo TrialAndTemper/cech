@@ -318,6 +318,26 @@ source = "https://learn.chatgpt.com/docs/non-interactive-mode"
 read = 2026-10-29
 version = "0.165.0"
 
+[codex-skill-descriptions]
+harness = "codex"
+kind = "behaviour"
+summary = "Codex lists each skill in the model's prompt by its name and path, without its description, which the model reads only once it opens SKILL.md; so on Codex a skill's name and a project's routing rows decide whether a prompt loads it. A trusted project's .codex/config.toml can show descriptions again with [features] omit_skill_descriptions = false."
+decision = "ADR 25 item 3"
+probe = """
+With an empty CODEX_HOME, make a local marketplace probe-mkt whose \
+plugin probe holds skills/probe/SKILL.md, with a description holding a \
+word found nowhere else. Add it with codex plugin marketplace add <dir> \
+and codex plugin add probe@probe-mkt, and in a new git repository run \
+codex debug prompt-input hi."""
+expect = "The prompt's skills list has probe:probe, and the prompt does not hold the word."
+unattended = true
+verified = { version = "0.176.0", date = 2026-12-11 }
+
+[[codex-skill-descriptions.sources]]
+source = "codex features list"
+read = 2026-12-11
+version = "0.176.0"
+
 [codex-read-outside-workspace]
 harness = "codex"
 kind = "gap"

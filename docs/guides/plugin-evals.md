@@ -37,7 +37,7 @@ For a plugin `acme-commits` in the category `writing`, that is `plugins/writing/
 ### The project and its routing rows
 
 A project can tell an agent when to use your skill with a row in the `## Routing` table of its `AGENTS.md`, the file an agent reads first: the row names a kind of change and the skill that handles it.
-An agent loads a skill more often with such a row than from the skill's description alone, so the evals test both: a *routed* run has your rows, an *unrouted* run has none.
+An agent loads a skill more often with such a row than from the harness's list of skills alone, so the evals test both: a *routed* run has your rows, an *unrouted* run has none.
 You write the rows once, in `routing.md`, and keep them out of the project:
 
 - `project/`: a small sample project that every run starts in.
@@ -107,6 +107,8 @@ An easy prompt is plain to judge, and a hard one tests whether the skill's descr
 
 - with `load`, an easy prompt uses the words of the skill's description, and a hard one avoids them, as a user who words a request their own way would;
 - with `skip`, an easy prompt is about something else, and a hard one is a near miss: close to the skill's subject but outside it, where the skill must stay out.
+
+On Codex the model sees a skill's description only once it opens `SKILL.md`, so a hard prompt there tests the skill's name and, in a routed run, your routing rows.
 
 Content and control cases have *graders*: checks in `cech.toml` that grade a run, pass or fail, by its reply or its files, as eval tools call them.
 Trigger cases have none; the check's *load detector* looks in the run for the skill loading.
@@ -186,7 +188,7 @@ Run the check after every change to the plugin or its evals; some changes need m
 | --- | --- |
 | A rule in the skill | Add or update the content case that tests it, and record new runs where the old ones no longer show what the skill does |
 | A case's prompt, `project/` or `project.staged/` | Record the affected runs again: the check cannot tell that a recording came from an older prompt or project |
-| The skill's description | Check that each trigger case's `difficulty` still holds against the new words, and record the trigger runs again on both harnesses: the description decides whether a prompt loads the skill, and Codex's load detector also looks for its first line |
+| The skill's description | Check that each trigger case's `difficulty` still holds against the new words, and record the trigger runs again on both harnesses: the description decides whether a prompt loads the skill on Claude Code, and Codex's load detector looks for its first line |
 | A grader | If it starts reading files, add a `workspace/` to each recording; the check grades every recording again, so a wrong verdict shows up as a finding |
 | The plugin's category | Move its eval folder to the new category |
 | The plugin's name | Rename its eval folder, update `routing.md`, and record the trigger runs again: both load detectors look for the skill's name |
