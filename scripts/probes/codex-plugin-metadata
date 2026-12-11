@@ -41,6 +41,6 @@ expect_out '^probe@probe-mkt  *installed, enabled ' \
 # a deprecation of their own; of its output, only stderr is searched.
 no_deprecation
 must "codex debug prompt-input failed" codex debug prompt-input hi
-expect_out quillfeather "the skill's word is not in the prompt"
+codex_skill probe:probe "the plugin's skill is not in the prompt"
 no_deprecation "${ERR}"
 probe_ok

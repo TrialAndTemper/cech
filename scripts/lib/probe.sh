@@ -89,6 +89,22 @@ refuse_out() {
   esac
 }
 
+# codex_skill <name> <message>: fail with differs and message unless
+# OUT, the output of codex debug prompt-input, lists the skill as
+# - <name>: ... (file: <path>), where name is a basic regular expression
+# and a plugin's skill is named plugin:skill. The prompt is JSON, with
+# each line ending in \n, so the match stops at a backslash to stay in
+# one entry. It works whether or not Codex shows skill descriptions.
+codex_skill() {
+  expect_out "- $1: [^\\]*(file: " "$2"
+}
+
+# no_codex_skill <name> <message>: fail with differs and message if OUT
+# lists the skill name, as codex_skill reads it.
+no_codex_skill() {
+  refuse_out "- $1: [^\\]*(file: " "$2"
+}
+
 # differs <message...>: report a result other than the expected one,
 # with OUT, and exit 1.
 differs() {

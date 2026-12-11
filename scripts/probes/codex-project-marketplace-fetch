@@ -76,6 +76,6 @@ must "codex plugin list failed" codex plugin list
 expect_out '^kit@core  *not installed' \
   "kit@core, enabled at an unchanged ref, is installed after the upgrade"
 must "codex debug prompt-input failed" codex debug prompt-input hi
-expect_out quillfeather "hello's word is not in the prompt"
-refuse_out marrowstone "kit's word is in the prompt"
+codex_skill hello:hello "hello's skill is not in the prompt"
+no_codex_skill kit:kit "kit's skill is in the prompt"
 probe_ok
