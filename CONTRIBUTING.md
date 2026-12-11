@@ -161,7 +161,7 @@ If you set it to an absolute path before, every worktree runs that one checkout'
 - A skill that uses a role ([ADR 21](docs/adr/0021-roles.md)) carries an eval with and without `.cech/roles.toml`, on every harness.
 - A skill that reads its file in `.cech/` ([ADR 17](docs/adr/0017-repository-data-and-state.md)) carries an eval with and without that file, on every harness.
 - Keep an ADR under 800 words of prose outside fenced code blocks, and link only to earlier ADRs, except in a `superseded by` status ([ADR 1](docs/adr/0001-record-architecture-decisions.md) item 6); `mise run lint:adr` counts the words and checks the links.
-- Until the first plugin merges, an accepted ADR is edited in place, and the commit says why.
+- Until the catalogue's first final release `v0.1.0`, an accepted ADR is edited in place, and the commit says why; neither a release candidate nor a CLI release ends that time.
   From then on, it is not rewritten, apart from fixes to typos, links and wording that keep the meaning, which review checks: a refinement goes in a dated amendment note, and a different choice in a new ADR that supersedes it ([ADR 1](docs/adr/0001-record-architecture-decisions.md)).
 
 ## Commits
