@@ -777,11 +777,18 @@ func TestExecuteRefusesTheRunsLogin(t *testing.T) {
 }
 
 // TestRedactor checks what a Redactor replaces: each secret, the longest
-// first, and nothing for none.
+// first, also with surrounding whitespace trimmed unless that leaves too
+// few bytes, and nothing for none.
 func TestRedactor(t *testing.T) {
 	x := NewRedactor("abcdef", "", "abcdefgh", "abcdef")
 	if got := x.String("1 abcdefgh 2 abcdef"); got != "1 "+CredentialRemoved+" 2 "+CredentialRemoved {
 		t.Errorf("String = %q", got)
+	}
+	if got := NewRedactor("test-secret-key-value\n").String("error for test-secret-key-value."); got != "error for "+CredentialRemoved+"." {
+		t.Errorf("String of a secret quoted without its line break = %q", got)
+	}
+	if got := NewRedactor("               e").String("e"); got != "e" {
+		t.Errorf("String with a padded short secret = %q; want nothing replaced", got)
 	}
 	err := errors.New("plain")
 	if !errors.Is(x.Error(err), err) || x.Error(nil) != nil {

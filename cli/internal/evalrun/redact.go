@@ -33,8 +33,18 @@ type Redactor struct {
 }
 
 // NewRedactor is the Redactor of secrets; an empty secret is left out.
+// It also replaces each secret with surrounding whitespace trimmed, if
+// at least minLoginSecret bytes are left. An error may quote a secret
+// without the line break stored with it, and the minimum keeps padding
+// from making a short string count as a secret.
 func NewRedactor(secrets ...string) Redactor {
-	s := slices.DeleteFunc(slices.Clone(secrets), func(v string) bool { return v == "" })
+	s := slices.Clone(secrets)
+	for _, v := range secrets {
+		if t := strings.TrimSpace(v); t != v && len(t) >= minLoginSecret {
+			s = append(s, t)
+		}
+	}
+	s = slices.DeleteFunc(s, func(v string) bool { return v == "" })
 	// The longest first, so a secret that holds another is replaced
 	// whole.
 	slices.SortFunc(s, func(a, b string) int { return cmp.Or(cmp.Compare(len(b), len(a)), strings.Compare(a, b)) })
