@@ -90,7 +90,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
     Test: `cli/internal/app/evalrun_test.go` `TestCredential`; `cli/internal/evalrun/keyring_test.go` `TestFromKeyring`; `cli/internal/evalrun/redact_test.go` `TestRunLogin`; `cli/internal/evalrun/redact_unix_test.go` `TestRunLoginNotAFile`; `cli/internal/evalrun/run_test.go` `TestExecuteClaude`, `TestExecuteRedactsCredentials`, `TestExecuteRefusesTheRunsLogin`, `TestRedactor`, `TestStderrTail`; `cli/internal/releaserun/releaserun_test.go` `TestRunRedactsCredentials`; by hand on 2026-11-27 ([research](research.md), The hand checks): no credential in the run results, the report or the command's output.
 21. WHEN the credential is a ChatGPT login, THEN `cech eval` runs `codex login status` on a copy of the login, in a container from the image, and puts the copy back in place of the login if Codex changed it.
     Each run gets its own copy in its home, never written back, and no container mounts the user's Codex home.
-    Test: `cli/internal/evalrun/run_test.go` `TestExecuteCodexLogin`, `TestRefreshCodexLogin`, `TestRefreshCodexLoginTooLarge`
+    Test: `cli/internal/evalrun/run_test.go` `TestExecuteCodexLogin`, `TestRefreshCodexLogin`, `TestRefreshCodexLoginTooLarge`, `TestRefreshCodexLoginError`
 
 ### Changed plugins
 
