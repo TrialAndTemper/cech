@@ -33,7 +33,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
 5. With the plugin, each content case's pass rate is above the content bar.
    Test: `cli/internal/evalstats/evalstats_test.go` `TestVerdicts`; `cli/internal/releasecheck/check_test.go` `TestCheckGoodSkill`, `TestCheckBrokenSkill`, `TestArmsAndBars`
 6. In the routed arm, the skill's load rate is above the load bar over the trigger cases that should load it; over those that should not, its rate of wrong loads is below the skip bar.
-   Test: `cli/internal/evalstats/evalstats_test.go` `TestVerdicts`; `cli/internal/releasecheck/check_test.go` `TestCheckGoodSkill`, `TestArmsAndBars`
+   Test: `cli/internal/evalstats/evalstats_test.go` `TestVerdicts`; `cli/internal/releasecheck/check_test.go` `TestCheckGoodSkill`, `TestArmsAndBars`, `TestDecidePooled`
 7. For each control case, the pass rates with and without the plugin differ by less than the threshold, either way.
    Test: `cli/internal/evalstats/evalstats_test.go` `TestDiffIntervalHolds`, `TestVerdicts`; `cli/internal/releasecheck/check_test.go` `TestCheckGoodSkill`, `TestArmsAndBars`
 8. For each content case in the `latest-release` arm, the pass rate with the plugin being released is lower than with the release's plugin by less than the threshold, if at all.
@@ -120,7 +120,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
     Test: `cli/internal/evalrun/run_test.go` `TestExecuteClaude`; `cli/internal/evals/live_test.go` `TestTrimMakesARecording`, `TestScrub`
 27. `cech eval` writes the report file `evals/reports/<commit>.md` from a template built into the CLI, with what [Evals](../../../docs/reference/evals.md) lists, the runs' tokens and cost among it.
     The file passes `mise run lint:markdown` and holds no local path, which `cech eval --check` checks; its template has no field for a session id or account data.
-    Test: `cli/internal/app/evalrun_test.go` `TestEvalDryRun`, `TestNewReport`; `cli/internal/app/eval_test.go` `TestEvalCheckPasses`, `TestEvalCheckFindings`; `cli/internal/releasecheck/check_test.go` `TestCheckGraders`; `cli/internal/releasecheck/report_test.go` `TestRender`, `TestRenderWithoutARelease`; `cli/internal/releaserun/releaserun_test.go` `TestRunFailedGraders`
+    Test: `cli/internal/app/evalrun_test.go` `TestEvalDryRun`, `TestNewReport`; `cli/internal/app/eval_test.go` `TestEvalCheckPasses`, `TestEvalCheckFindings`; `cli/internal/releasecheck/check_test.go` `TestCheckGraders`, `TestCheckRunsRead`; `cli/internal/releasecheck/report_test.go` `TestRender`, `TestRenderWithoutARelease`; `cli/internal/releaserun/releaserun_test.go` `TestRunFailedGraders`
 
 ### The command
 
