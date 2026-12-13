@@ -54,7 +54,7 @@ func InstallClaudeCode(ctx context.Context, e *Engine, s Settings) (string, erro
 	if _, serr := os.Stat(filepath.Join(dir, installedMarker)); serr == nil {
 		return dir, nil
 	}
-	if rerr := os.RemoveAll(dir); rerr != nil {
+	if rerr := RemoveAll(dir); rerr != nil {
 		return "", rerr
 	}
 	if merr := os.MkdirAll(dir, 0o750); merr != nil {
@@ -65,7 +65,7 @@ func InstallClaudeCode(ctx context.Context, e *Engine, s Settings) (string, erro
 		return "", err
 	}
 	if _, err := e.Start(ctx, nil, id, "cech-eval-"+id+"-install", e.mount(dir, ctrTools, false), s.Image, installScript); err != nil {
-		_ = os.RemoveAll(dir)
+		_ = RemoveAll(dir)
 		return "", fmt.Errorf("installing Claude Code from the image's lockfile: %w", err)
 	}
 	return dir, nil
@@ -112,7 +112,7 @@ func RefreshCodexLogin(ctx context.Context, e *Engine, s Settings, login, scratc
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(home) }()
+	defer func() { _ = RemoveAll(home) }()
 	if werr := os.WriteFile(filepath.Join(home, "auth.json"), src, 0o600); werr != nil { // #nosec G703 -- a file of a new temporary folder
 		return werr
 	}
