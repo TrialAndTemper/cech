@@ -633,6 +633,51 @@ func TestExecuteRedactsCredentials(t *testing.T) {
 	}
 }
 
+// TestExecuteRefusesTheRunsLogin checks that a run that leaves its Codex
+// login as something cech eval must not read fails Execute, and that
+// nothing of it is written, since its credentials could not all be
+// known (criterion 20).
+func TestExecuteRefusesTheRunsLogin(t *testing.T) {
+	login := filepath.Join(t.TempDir(), "auth.json")
+	if err := os.WriteFile(login, []byte(`{"tokens":{"refresh_token":"rt_TEST_0123456789abcdef"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b := testBatch(&fakeEngine{})
+	wrote := errors.New("no run wrote the login")
+	b.e.exec = func(_ context.Context, _ []string, _ string, args ...string) ([]byte, []byte, error) {
+		cmd := strings.Join(args, " ")
+		if strings.Contains(cmd, "codex mcp") {
+			return []byte("[]"), nil, nil
+		}
+		if !strings.Contains(cmd, "codex exec") {
+			return nil, nil, nil
+		}
+		for _, a := range args {
+			v, _ := strings.CutPrefix(a, "--volume=")
+			if home, _, ok := strings.Cut(v, ":"+ctrHome); ok && home != v {
+				wrote = os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte(strings.Repeat("x", maxRunLogin+1)), 0o600)
+			}
+		}
+		return []byte(`{"type":"turn.completed"}` + "\n"), nil, nil
+	}
+	project, _ := fixture(t)
+	out := filepath.Join(t.TempDir(), "run")
+	_, err := b.Execute(context.Background(), Run{
+		Harness: codex, ID: "r1", Prompt: "x", Project: project, Credential: Credential{Kind: "a subscription", LoginFile: login}, Out: out,
+	}, t.TempDir())
+	if wrote != nil {
+		t.Fatal(wrote)
+	}
+	if err == nil || !strings.Contains(err.Error(), "Codex login") {
+		t.Fatalf("error %v; want the login refused", err)
+	}
+	for _, name := range []string{"trace.jsonl", "run.json"} {
+		if _, serr := os.Stat(filepath.Join(out, name)); serr == nil {
+			t.Errorf("%s written", name)
+		}
+	}
+}
+
 // TestRedactor checks what a Redactor replaces: each secret, the longest
 // first, and nothing for none.
 func TestRedactor(t *testing.T) {

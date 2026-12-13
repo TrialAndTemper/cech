@@ -366,9 +366,14 @@ func codexSkills(promptInput string) []string {
 }
 
 // finishRedacted is finish, with the credentials the run could read
-// replaced in its error too, which may name a file the run created.
+// replaced in its error too, which may name a file the run created. When
+// the run's login cannot be read for its credentials, nothing is written.
 func (b *Batch) finishRedacted(r Run, ws, home string, before map[string][32]byte, raw []byte, res *Result) error {
-	res.Redactor = r.Credential.redactor(home)
+	var err error
+	res.Redactor, err = r.Credential.redactor(home)
+	if err != nil {
+		return err
+	}
 	return res.Redactor.Error(b.finish(r, ws, before, raw, res))
 }
 

@@ -82,13 +82,14 @@ For each variable in the table, in order, `cech eval` looks in the environment a
 
 The keyring is the Secret Service on Linux, the Keychain on macOS and the Credential Manager on Windows; on Linux, `secret-tool store --label="cech: CLAUDE_CODE_OAUTH_TOKEN" service cech username CLAUDE_CODE_OAUTH_TOKEN` stores the token.
 An API key or token is passed to a container as an environment variable, never on a command line or in a file of the run; a ChatGPT login is copied into the run's home as `auth.json`.
+After the run, `cech eval` reads that copy back, to remove from the results what Codex refreshed in it, but only as a regular file of at most 64 KiB in the run's home.
 
 It writes each run's results under `evals/results/<commit>/` and the report to `evals/reports/<commit>.md` ([Evals](evals.md#run-results-and-reports)).
 A finished run with the same key is reused, not run again ([Evals](evals.md#run-results-and-reports)), so a check that stopped goes on where it stopped.
 Only one `cech eval` at a time may run on a commit's results; another exits 3.
 A `cech` built with no version keys its runs by the hash of its own binary ([Evals](evals.md#run-results-and-reports)), and exits 3 if it cannot read it.
 
-A harness has no result when it has no credential, when installing Claude Code, refreshing the Codex login, starting its proxy or reading its version fails, when not one of its runs gives a result, or when the runner itself cannot work, such as a run folder it cannot write.
+A harness has no result when it has no credential, when installing Claude Code, refreshing the Codex login, starting its proxy or reading its version fails, when not one of its runs gives a result, or when the runner itself cannot work, such as a run folder it cannot write or a run that left its Codex login as anything but a regular file of at most 64 KiB in its home.
 
 `cech eval` exits with:
 

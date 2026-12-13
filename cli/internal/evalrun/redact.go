@@ -6,8 +6,10 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
+	"io"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -84,8 +86,10 @@ func (x Redactor) Holds(b []byte) bool {
 // redactor is the Redactor of what a run whose home is home could read
 // of its credential c: its value, from the keyring or cech eval's
 // environment, and each string of the Codex login, as cech eval copied
-// it and as the run left it, since Codex may refresh it.
-func (c Credential) redactor(home string) Redactor {
+// it and as the run left it, since Codex may refresh it. It returns an
+// error when the run left its login as something cech eval must not
+// read; the Redactor then lacks the run's login.
+func (c Credential) redactor(home string) (Redactor, error) {
 	var secrets []string
 	switch {
 	case c.Value != "":
@@ -93,22 +97,65 @@ func (c Credential) redactor(home string) Redactor {
 	case c.Env != "":
 		secrets = append(secrets, os.Getenv(c.Env))
 	}
-	secrets = append(secrets, loginStrings(c.LoginFile)...)
-	if home != "" {
-		secrets = append(secrets, loginStrings(filepath.Join(home, ".codex", "auth.json"))...)
+	if c.LoginFile != "" {
+		src, err := os.ReadFile(c.LoginFile) // #nosec G304 -- the user's own Codex login
+		if err == nil {
+			secrets = append(secrets, loginStrings(src)...)
+		}
 	}
-	return NewRedactor(secrets...)
+	var err error
+	if home != "" {
+		var src []byte
+		src, err = runLogin(home)
+		secrets = append(secrets, loginStrings(src)...)
+	}
+	return NewRedactor(secrets...), err
 }
 
-// loginStrings are the strings of the Codex login at p long enough to be
+// maxRunLogin is the largest Codex login cech eval reads from a run's
+// home: a login is a few kilobytes.
+const maxRunLogin = 64 << 10
+
+// runLogin is the Codex login a run left in its home, or nil when there
+// is none. The run could replace it with anything, so it is read only
+// within home, and only as a regular file of at most maxRunLogin bytes:
+// a link out of home, a FIFO or a device would have cech eval read
+// another file, wait or read forever.
+func runLogin(home string) ([]byte, error) {
+	const name = ".codex/auth.json"
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	info, err := root.Lstat(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("reading the run's Codex login: %w", err)
+	case !info.Mode().IsRegular():
+		return nil, errors.New("the run left its Codex login as something other than a regular file")
+	case info.Size() > maxRunLogin:
+		return nil, fmt.Errorf("the run left a Codex login of %d bytes, over the limit of %d", info.Size(), maxRunLogin)
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	src, err := io.ReadAll(io.LimitReader(f, maxRunLogin+1))
+	if err == nil && len(src) > maxRunLogin {
+		err = fmt.Errorf("the run left a Codex login over the limit of %d bytes", maxRunLogin)
+	}
+	return src, err
+}
+
+// loginStrings are the strings of the Codex login src long enough to be
 // a secret, with some that are not, such as its account ID, which are
 // replaced too; none for a login that is missing or is not JSON.
-func loginStrings(p string) []string {
-	if p == "" {
-		return nil
-	}
-	src, err := os.ReadFile(p) // #nosec G304 -- the user's own Codex login, or a run's copy of it
-	if err != nil {
+func loginStrings(src []byte) []string {
+	if src == nil {
 		return nil
 	}
 	// As leniently as Codex may write it, or a run rewrite it.
