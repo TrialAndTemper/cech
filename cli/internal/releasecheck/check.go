@@ -54,7 +54,8 @@ type BarResult struct {
 	BarSpec
 	Verdict  evalstats.Verdict
 	Interval evalstats.Interval
-	// Runs are the runs with a result in each arm it read.
+	// Runs are the runs it read from each arm it reads: the fewest any of
+	// them has, as a comparison pairs runs and a pooled bar interleaves them.
 	Runs []int
 }
 
@@ -324,10 +325,14 @@ func Check(ctx context.Context, harness string, cases []Case, cfg Config, run Ex
 		if barNoResult(b) || res.Aborted != nil {
 			v = evalstats.NoResult
 		}
-		var runs []int
+		// Each arm a bar reads counts only up to the fewest runs any of
+		// them has: a comparison pairs its arms' runs, and a pooled bar
+		// interleaves them.
+		fewest := len(counts[b.Reads[0]].records)
 		for _, a := range b.Reads {
-			runs = append(runs, len(counts[a].records))
+			fewest = min(fewest, len(counts[a].records))
 		}
+		runs := slices.Repeat([]int{fewest}, len(b.Reads))
 		res.Bars = append(res.Bars, BarResult{BarSpec: b, Verdict: v, Interval: intervals[i], Runs: runs})
 	}
 	for _, a := range arms {

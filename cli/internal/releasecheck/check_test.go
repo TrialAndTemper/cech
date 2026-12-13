@@ -149,6 +149,32 @@ func TestFewestRuns(t *testing.T) {
 	}
 }
 
+// TestDecidePooled checks that the order of a plugin's trigger cases
+// does not decide a pooled bar (criterion 6). With load rates of 100%,
+// 100% and 0%, an average of 67% under the load bar of 70%, 100 runs of
+// each leave the bar unclear in each order tried, with 2/3 inside the
+// interval. Runs of a case past the fewest runs any case has do not count.
+func TestDecidePooled(t *testing.T) {
+	runs := func(pass bool, n int) []bool {
+		out := make([]bool, n)
+		for i := range out {
+			out[i] = pass
+		}
+		return out
+	}
+	a, b, c := Arm{Case: "a"}, Arm{Case: "b"}, Arm{Case: "c"}
+	o := Outcomes{a: runs(true, 100), b: runs(true, 100), c: runs(false, 100)}
+	for _, order := range [][]Arm{{a, b, c}, {c, a, b}, {a, c, b}} {
+		if v, iv := Decide(BarSpec{Kind: BarLoad, Reads: order}, o, stats); v != evalstats.Unclear || iv.Low > 2.0/3 || iv.High < 2.0/3 {
+			t.Errorf("order %v: %v %v; want unclear, with 2/3 inside", order, v, iv)
+		}
+	}
+	o[a] = runs(true, 400)
+	if v, iv := Decide(BarSpec{Kind: BarLoad, Reads: []Arm{a, b, c}}, o, stats); v != evalstats.Unclear {
+		t.Errorf("with 400 runs of a: %v %v; want unclear", v, iv)
+	}
+}
+
 // TestCheckBrokenSkill checks that a content case that seldom passes
 // fails, and that a large drop since the latest final release fails.
 func TestCheckBrokenSkill(t *testing.T) {
@@ -164,6 +190,24 @@ func TestCheckBrokenSkill(t *testing.T) {
 	}
 	if r.Passed() {
 		t.Error("Passed() = true")
+	}
+}
+
+// TestCheckRunsRead checks that a bar reports, for each arm it reads,
+// only the runs it read: a no-drop bar whose latest-release arm always
+// errors reads none of the with arm's runs either.
+func TestCheckRunsRead(t *testing.T) {
+	s := &sim{
+		rates: map[string]float64{"trailer/with": 0.97, "control/with": 0.97, "control/without": 0.97, "load-1/routed": 0.97, "skip-1/routed": 0.0},
+		errs:  map[string]bool{"trailer/latest-release": true},
+	}
+	r := Check(context.Background(), "claude-code", cases, Config{Stats: stats, Budget: 10000, Parallel: 4}, s.run)
+	i := slices.IndexFunc(r.Bars, func(b BarResult) bool { return b.Kind == BarNoDrop })
+	if i < 0 {
+		t.Fatal("no no-drop bar")
+	}
+	if got := r.Bars[i].Runs; !slices.Equal(got, []int{0, 0}) {
+		t.Errorf("no-drop bar runs read = %v; want [0 0]", got)
 	}
 }
 

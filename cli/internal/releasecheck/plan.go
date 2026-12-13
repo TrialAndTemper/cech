@@ -143,11 +143,7 @@ func Decide(b BarSpec, o Outcomes, s evalstats.Settings) (evalstats.Verdict, eva
 		iv := evalstats.RateInterval(o[b.Reads[0]], alpha)
 		return evalstats.Above(iv, s.ContentBar), iv
 	case BarLoad, BarSkip:
-		var pooled []bool
-		for _, a := range b.Reads {
-			pooled = append(pooled, o[a]...)
-		}
-		iv := evalstats.RateInterval(pooled, alpha)
+		iv := evalstats.RateInterval(interleave(b.Reads, o), alpha)
 		if b.Kind == BarLoad {
 			return evalstats.Above(iv, s.LoadBar), iv
 		}
@@ -160,4 +156,22 @@ func Decide(b BarSpec, o Outcomes, s evalstats.Settings) (evalstats.Verdict, eva
 		return evalstats.NotWorse(iv, s.Threshold), iv
 	}
 	return evalstats.NoResult, evalstats.Interval{}
+}
+
+// interleave pools the outcomes of arms, one arm per case, taking one
+// run of each case at a time up to the fewest runs any case has, so each
+// case counts the same. The confidence sequence weighs early runs most, so one
+// case's runs after another's would let the first case decide the bar.
+func interleave(arms []Arm, o Outcomes) []bool {
+	n := len(o[arms[0]])
+	for _, a := range arms {
+		n = min(n, len(o[a]))
+	}
+	out := make([]bool, 0, n*len(arms))
+	for k := range n {
+		for _, a := range arms {
+			out = append(out, o[a][k])
+		}
+	}
+	return out
 }
