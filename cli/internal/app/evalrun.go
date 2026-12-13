@@ -271,7 +271,7 @@ func releaseCheck(ctx context.Context, opts runOptions, res *evalRunResult, stde
 	if err != nil {
 		return ExitUnreachable, err
 	}
-	defer func() { _ = os.RemoveAll(scratch) }()
+	defer func() { _ = evalrun.RemoveAll(scratch) }()
 
 	sink := otlpsink.New()
 	otlpDir, stopSink, err := listen(ctx, sink)
@@ -384,12 +384,12 @@ func listen(ctx context.Context, sink *otlpsink.Sink) (string, func(), error) {
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "unix", filepath.Join(dir, evalrun.OTLPSocket))
 	if err != nil {
-		_ = os.RemoveAll(dir)
+		_ = evalrun.RemoveAll(dir)
 		return "", nil, err
 	}
 	srv := &http.Server{Handler: sink, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
-	return dir, func() { _ = srv.Close(); _ = os.RemoveAll(dir) }, nil
+	return dir, func() { _ = srv.Close(); _ = evalrun.RemoveAll(dir) }, nil
 }
 
 // newReport is the head of the report of a check of commit in the image

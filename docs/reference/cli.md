@@ -103,10 +103,11 @@ A harness has no result when it has no credential, when installing Claude Code, 
 When both 1 and 3 apply, it exits 1.
 
 Every container it starts has no capabilities and a limit on processes and memory, and carries the label `cech-eval`, whose value names its batch: the proxy, forwarder and runs of one harness in one `cech eval`.
+`cech eval` removes each temporary folder it mounts into a container once it is done with it; if that fails because a container took away the permissions of the folders in it, it gives the owner back those permissions and tries once more.
 An interrupt stops the runs, removes the batch's containers and networks and the folder of each run it stopped, keeps the finished runs, writes no report and exits 1.
 A second interrupt kills `cech eval` at once by its signal, with no exit status of its own.
 It may leave behind the batch's containers and networks, and the folders `cech-eval-*` and `cech-otlp-*` in the temporary folder, `$TMPDIR` or else `/tmp` on Linux and macOS.
-A `cech-eval-*` folder may hold a copy of the Codex login, so delete these folders too.
+A `cech-eval-*` folder may hold a copy of the Codex login, so delete these folders too, with `chmod -R u+rwx` first if deleting one fails.
 `podman rm --force $(podman ps --all --quiet --filter label=cech-eval)` and `podman network rm $(podman network ls --quiet --filter name=cech-eval-)` remove the containers and networks, and the same commands work with `docker`.
 
 #### Checking the cases
