@@ -24,6 +24,8 @@ type fakeEngine struct {
 	write bool
 	// login, when set, is the login codex login status writes back.
 	login string
+	// loginErr, when set, is the error codex login status ends with.
+	loginErr string
 	// block makes the harness's run wait until its context ends.
 	block bool
 	// large makes the harness's run also create BIG, a sparse file of
@@ -55,6 +57,9 @@ func (f *fakeEngine) exec(ctx context.Context, env []string, _ string, args ...s
 				_ = os.WriteFile(filepath.Join(home, "auth.json"), []byte(f.login), 0o600)
 			}
 		}
+	}
+	if f.loginErr != "" && cmd[0] == "codex" && cmd[1] == "login" {
+		return nil, nil, errors.New(f.loginErr)
 	}
 	if f.write && (cmd[0] == "claude" && cmd[1] == "-p" || cmd[0] == "codex" && cmd[1] == "exec") {
 		for _, a := range args {
@@ -496,6 +501,26 @@ func TestRefreshCodexLoginTooLarge(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(login); string(got) != `{"old":true}` {
 		t.Errorf("login = %q; want it as it was", got)
+	}
+}
+
+// TestRefreshCodexLoginError checks that the error of codex login status
+// has the login's strings, the old and the refreshed, replaced.
+func TestRefreshCodexLoginError(t *testing.T) {
+	login := filepath.Join(t.TempDir(), "auth.json")
+	if err := os.WriteFile(login, []byte(`{"tokens":{"refresh_token":"old-refresh-secret-token"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeEngine{
+		login:    `{"tokens":{"refresh_token":"new-refresh-secret-token"}}`,
+		loginErr: "exit status 1: refreshing old-refresh-secret-token gave new-refresh-secret-token",
+	}
+	e := &Engine{bin: "podman", podman: true, exec: f.exec}
+	s := Defaults
+	s.Image = "img@sha256:x"
+	err := RefreshCodexLogin(t.Context(), e, s, login, t.TempDir())
+	if err == nil || strings.Contains(err.Error(), "secret-token") || !strings.Contains(err.Error(), CredentialRemoved) {
+		t.Errorf("error %v; want both tokens removed", err)
 	}
 }
 

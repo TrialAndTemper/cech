@@ -122,7 +122,10 @@ func RefreshCodexLogin(ctx context.Context, e *Engine, s Settings, login, scratc
 	}
 	if _, serr := e.Start(ctx, nil, id, "cech-eval-"+id+"-login", "--env", "CODEX_HOME=/cech/codex-home",
 		e.mount(home, "/cech/codex-home", false), s.Image, "codex", "login", "status"); serr != nil {
-		return serr
+		// Its error holds the end of the container's stderr, so the
+		// login's strings come out of it, the old and any refreshed.
+		left, _ := readLogin(home, "auth.json")
+		return NewRedactor(append(loginStrings(src), loginStrings(left)...)...).Error(serr)
 	}
 	out, err := readLogin(home, "auth.json")
 	if err != nil {
