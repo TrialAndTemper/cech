@@ -120,6 +120,7 @@ A run's folder holds a recording, as [Recordings](#recordings) defines it, and:
 - `telemetry.json`, only these from the run's telemetry: the tokens, the cost when the harness gives one, and the input tokens of the first request of the main loop, when one was seen;
 - `key.json`, the image ID, model, `cech` version, kind of credential and harness version the run was made with, where a `cech` built with no version, `0.0.0-dev`, adds the SHA-256 of its binary, as `0.0.0-dev+sha256.<hash>`, and for a `latest-release` run the commit of the latest final release, written once it finished; a later `cech eval` on the same commit with the same key reuses the run, or its rerun, instead of making it again.
 
+A file of more than 1 MiB in the run's workspace after the run is not a created file: it is not read, listed in `created.txt` or copied into `workspace/`, so graders judge it as a file the run did not create.
 An interrupt removes the folder of each run it stopped.
 In every file and path of a run's folder, in why it errored and in why the check stopped early, `cech eval` replaces the run's credential with `[credential removed]`, and on Codex each string of 16 bytes or more in the ChatGPT login, as copied and as the run left it.
 Of the container engine's error output, it keeps about the last 2,048 bytes, from the first space or line break in them, so no part of a word cut in two is kept.
