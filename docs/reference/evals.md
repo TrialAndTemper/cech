@@ -153,7 +153,7 @@ The CLI holds these values for every marketplace:
 | Run timeout | 10 minutes |
 | Error share | A case has no result when more than 10% of its runs still error after their rerun, checked from its 20th run on and at the end |
 | Runs at once | 6 on Claude Code and 4 on Codex |
-| Bars | `content passes with the plugin`: the `with` arm passes in more than 80% of runs; `routed skill loads when it should`: in more than 70% of the `routed` runs of `load` cases; `routed skill seldom loads otherwise`: in less than 10% of the `routed` runs of `skip` cases; `control does not differ`: `with` and `without` within the threshold; `no drop since the latest final release`: `with` no more than the threshold below `latest-release` |
+| Bars | `content passes with the plugin`: the `with` arm passes in more than 80% of runs; `routed skill loads when it should`: in more than 70% of the `routed` runs of `load` cases, taking the same number of runs from each case, the fewest any has; `routed skill seldom loads otherwise`: in less than 10% of the `routed` runs of `skip` cases, taken the same way; `control does not differ`: `with` and `without` within the threshold; `no drop since the latest final release`: `with` no more than the threshold below `latest-release` |
 | Threshold | 10 points, for the control bar and for a drop since the latest final release |
 | False-alarm rate | 1 in 20 per bar |
 | Cap | 500 runs per arm per case, enough to miss a 15-point drop 1 in 5 times; the estimates of `--dry-run` read it |
