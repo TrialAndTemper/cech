@@ -144,7 +144,7 @@ func (h *Harness) Run(ctx context.Context, arm releasecheck.Arm, n, attempt int)
 	}
 	scratch := filepath.Join(h.Scratch, r.ID)
 	rs, err := h.Runner.Execute(ctx, r, scratch)
-	_ = os.RemoveAll(scratch)
+	_ = evalrun.RemoveAll(scratch)
 	if ctx.Err() != nil {
 		// An interrupted run is no run: nothing of it is kept, and the
 		// next cech eval makes it (criterion 30).
