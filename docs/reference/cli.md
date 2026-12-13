@@ -82,7 +82,7 @@ For each variable in the table, in order, `cech eval` looks in the environment a
 
 The keyring is the Secret Service on Linux, the Keychain on macOS and the Credential Manager on Windows; on Linux, `secret-tool store --label="cech: CLAUDE_CODE_OAUTH_TOKEN" service cech username CLAUDE_CODE_OAUTH_TOKEN` stores the token.
 An API key or token is passed to a container as an environment variable, never on a command line or in a file of the run; a ChatGPT login is copied into the run's home as `auth.json`.
-After the run, `cech eval` reads that copy back, to remove from the results what Codex refreshed in it, but only as a regular file of at most 64 KiB in the run's home.
+After the run, `cech eval` reads that copy back, to remove from the results what Codex refreshed in it, but only as a regular file of at most 64 KiB in the run's home; it reads the copy `codex login status` refreshed the same way.
 
 It writes each run's results under `evals/results/<commit>/` and the report to `evals/reports/<commit>.md` ([Evals](evals.md#run-results-and-reports)).
 A finished run with the same key is reused, not run again ([Evals](evals.md#run-results-and-reports)), so a check that stopped goes on where it stopped.
