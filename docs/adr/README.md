@@ -80,3 +80,5 @@ Words the ADRs use, in short:
     - Model runs before a release, added until each bar is clear, to show a skill works and has not got worse.
 28. [Telemetry](0028-telemetry.md)
     - CECH sends no telemetry; organisations may share summaries of their own telemetry.
+29. [Releasing the cech CLI](0029-releasing-the-cech-cli.md)
+    - A workflow alone tags and publishes CLI releases.
