@@ -112,7 +112,7 @@ func (h *Harness) installs(arm releasecheck.Arm) []string {
 			if !ok {
 				return true
 			}
-			_, err := os.Stat(filepath.Join(h.Latest, filepath.FromSlash(p.ManifestPath())))
+			_, err := statStaged(h.Latest, p.ManifestPath())
 			return err != nil
 		})
 	}
@@ -200,7 +200,7 @@ func (h *Harness) build(arm releasecheck.Arm, n, attempt int, out string) (evalr
 	evalDir := path.Join(evals.Dir, p.Category, p.Name)
 	caseDir := path.Join(evalDir, arm.Case)
 	fixture := func(rel string) string { return filepath.Join(h.Fixtures, filepath.FromSlash(rel)) }
-	prompt, err := os.ReadFile(fixture(path.Join(caseDir, "prompt.md"))) // #nosec G304 -- the commit's eval folder
+	prompt, err := readStaged(h.Fixtures, path.Join(caseDir, "prompt.md"))
 	if err != nil {
 		return evalrun.Run{}, err
 	}
@@ -210,13 +210,13 @@ func (h *Harness) build(arm releasecheck.Arm, n, attempt int, out string) (evalr
 		Credential: h.Credential, Out: out,
 	}
 	for _, staged := range []string{path.Join(caseDir, "project.staged"), path.Join(evalDir, "project.staged")} {
-		if info, serr := os.Stat(fixture(staged)); serr == nil && info.IsDir() {
+		if info, serr := statStaged(h.Fixtures, staged); serr == nil && info.IsDir() {
 			r.Staged = fixture(staged)
 			break
 		}
 	}
 	if arm.Name != releasecheck.ArmUnrouted {
-		rows, rerr := os.ReadFile(fixture(path.Join(evalDir, "routing.md"))) // #nosec G304 -- the commit's eval folder
+		rows, rerr := readStaged(h.Fixtures, path.Join(evalDir, "routing.md"))
 		if rerr != nil {
 			return evalrun.Run{}, rerr
 		}
@@ -564,7 +564,7 @@ func (h *Harness) latestDescription(p marketplace.Plugin) (int, bool) {
 	if h.Latest == "" {
 		return 0, false
 	}
-	src, err := os.ReadFile(filepath.Join(h.Latest, filepath.FromSlash(p.ManifestPath()))) // #nosec G304 -- the staged release
+	src, err := readStaged(h.Latest, p.ManifestPath())
 	if err != nil {
 		return 0, false
 	}
@@ -605,4 +605,28 @@ func onlyPluginDiffers(with, without string, installed []string) bool {
 		})
 	}
 	return slices.Equal(strip(a.Plugins), strip(b.Plugins)) && slices.Equal(strip(a.Skills), strip(b.Skills)) && slices.Equal(strip(a.MCPServers), strip(b.MCPServers))
+}
+
+// readStaged reads the file at the slash-separated path rel of the staged
+// tree dir through a root, so a symbolic link in the tree cannot lead out
+// of it: cech eval --check refuses one that does, but in the working tree,
+// not in this copy.
+func readStaged(dir, rel string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.ReadFile(filepath.FromSlash(rel))
+}
+
+// statStaged is os.Stat of the slash-separated path rel of the staged
+// tree dir, through a root as readStaged reads.
+func statStaged(dir, rel string) (fs.FileInfo, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.Stat(filepath.FromSlash(rel))
 }

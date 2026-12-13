@@ -523,3 +523,35 @@ func TestRunInterrupted(t *testing.T) {
 		t.Errorf("the interrupted run's folder is kept: %v", err)
 	}
 }
+
+// TestReadStaged checks that a file of a staged tree is read only within
+// it: a link that leads out of the tree is an error, though cech eval
+// --check refuses one only in the working tree.
+func TestReadStaged(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "evals", "c"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "evals", "c", "prompt.md"), []byte("Fix it.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readStaged(dir, "evals/c/prompt.md"); err != nil || string(got) != "Fix it.\n" {
+		t.Errorf("a file: %q, %v", got, err)
+	}
+	if info, err := statStaged(dir, "evals/c"); err != nil || !info.IsDir() {
+		t.Errorf("a folder: %v, %v", info, err)
+	}
+	outside := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(outside, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "evals", "c", "routing.md")); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	if got, err := readStaged(dir, "evals/c/routing.md"); err == nil {
+		t.Errorf("a link out of the tree: read %q", got)
+	}
+	if _, err := statStaged(dir, "evals/c/routing.md"); err == nil {
+		t.Error("a link out of the tree: no error from statStaged")
+	}
+}
