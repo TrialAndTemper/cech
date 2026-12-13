@@ -52,8 +52,8 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
 ### Grading a run
 
 11. A run is graded by the same code as a recording under `cech eval --check`: its trace is trimmed first, a content or control run passes when every grader passes, and a trigger run passes when its harness's load detector reads a load.
-    Its created files are the paths outside `.git/` that are new or changed between the workspace with the staged change in place and the workspace after the run; a deleted path is not a created file.
-    Test: `cli/internal/evalrun/run_test.go` `TestExecuteClaude`, `TestBuildWorkspace`, `TestCreatedFiles`; `cli/internal/evals/live_test.go` `TestTrimMakesARecording`, `TestGradeRun`, `TestGradeRunResultFiles`, `TestGradeRunBadCase`; `cli/internal/releaserun/releaserun_test.go` `TestRunGradesAndKeeps`, `TestRunGradesTheCommit`, `TestRunGradesWithinTheExport`
+    Its created files are the paths outside `.git/` that are new or changed between the workspace with the staged change in place and the workspace after the run; a deleted path is not a created file, nor is a file of more than 1 MiB.
+    Test: `cli/internal/evalrun/run_test.go` `TestExecuteClaude`, `TestBuildWorkspace`, `TestCreatedFiles`, `TestExecuteLargeFile`; `cli/internal/evals/live_test.go` `TestTrimMakesARecording`, `TestGradeRun`, `TestGradeRunResultFiles`, `TestGradeRunBadCase`; `cli/internal/releaserun/releaserun_test.go` `TestRunGradesAndKeeps`, `TestRunGradesTheCommit`, `TestRunGradesWithinTheExport`
 12. Each run records the plugins, skills and MCP servers its harness loaded; on Codex, whose `codex exec --json` names none, `cech eval` reads them with `codex debug prompt-input` and `codex mcp list` in the run's container before the run.
     On each harness, the runs without the plugin set the baseline: everything any of them loaded.
     IF a run with the plugin loaded anything outside the baseline, apart from its own arm's plugins and their skills, THEN it counts as a run that errors; it is judged against the baseline at each read, so its verdict can change as the baseline grows.
@@ -90,7 +90,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
     Test: `cli/internal/app/evalrun_test.go` `TestCredential`; `cli/internal/evalrun/keyring_test.go` `TestFromKeyring`; `cli/internal/evalrun/redact_test.go` `TestRunLogin`; `cli/internal/evalrun/redact_unix_test.go` `TestRunLoginNotAFile`; `cli/internal/evalrun/run_test.go` `TestExecuteClaude`, `TestExecuteRedactsCredentials`, `TestExecuteRefusesTheRunsLogin`, `TestRedactor`, `TestStderrTail`; `cli/internal/releaserun/releaserun_test.go` `TestRunRedactsCredentials`; by hand on 2026-11-27 ([research](research.md), The hand checks): no credential in the run results, the report or the command's output.
 21. WHEN the credential is a ChatGPT login, THEN `cech eval` runs `codex login status` on a copy of the login, in a container from the image, and puts the copy back in place of the login if Codex changed it.
     Each run gets its own copy in its home, never written back, and no container mounts the user's Codex home.
-    Test: `cli/internal/evalrun/run_test.go` `TestExecuteCodexLogin`, `TestRefreshCodexLogin`
+    Test: `cli/internal/evalrun/run_test.go` `TestExecuteCodexLogin`, `TestRefreshCodexLogin`, `TestRefreshCodexLoginTooLarge`
 
 ### Changed plugins
 
@@ -100,7 +100,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
     Test: `cli/internal/evalchange/evalchange_test.go` `TestChanged`, `TestChangedWithoutFinalRelease`
 23. An arm with the plugin installs it and the plugins it depends on, directly or through others, from `HEAD`'s tree; the `latest-release` arm installs them from the release's tag, and only those the tag holds.
     Every arm takes the case, its fixture and its graders from `HEAD`.
-    Test: `cli/internal/app/evalrun_test.go` `TestStage`; `cli/internal/evalchange/evalchange_test.go` `TestNeeds`, `TestExportTree`; `cli/internal/evalrun/run_test.go` `TestExecuteClaude`; `cli/internal/releaserun/releaserun_test.go` `TestRunBuildsEachArm`
+    Test: `cli/internal/app/evalrun_test.go` `TestStage`; `cli/internal/evalchange/evalchange_test.go` `TestNeeds`, `TestExportTree`; `cli/internal/evalrun/run_test.go` `TestExecuteClaude`; `cli/internal/releaserun/releaserun_test.go` `TestRunBuildsEachArm`, `TestReadStaged`
 
 ### Telemetry
 
