@@ -480,6 +480,25 @@ func TestRefreshCodexLogin(t *testing.T) {
 	}
 }
 
+// TestRefreshCodexLoginTooLarge checks that a refreshed login over the
+// size cech eval reads is an error, and leaves the login as it was.
+func TestRefreshCodexLoginTooLarge(t *testing.T) {
+	login := filepath.Join(t.TempDir(), "auth.json")
+	if err := os.WriteFile(login, []byte(`{"old":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeEngine{login: strings.Repeat("x", maxRunLogin+1)}
+	e := &Engine{bin: "podman", podman: true, exec: f.exec}
+	s := Defaults
+	s.Image = "img@sha256:x"
+	if err := RefreshCodexLogin(t.Context(), e, s, login, t.TempDir()); err == nil || !strings.Contains(err.Error(), "over the limit") {
+		t.Errorf("error %v; want the login refused for its size", err)
+	}
+	if got, _ := os.ReadFile(login); string(got) != `{"old":true}` {
+		t.Errorf("login = %q; want it as it was", got)
+	}
+}
+
 // TestImageID checks that runs go by the image's ID: an image the
 // engine holds is inspected, one it does not hold is pulled first, and
 // one it cannot pull is an error (criterion 29).

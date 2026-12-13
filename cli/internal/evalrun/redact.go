@@ -117,13 +117,18 @@ func (c Credential) redactor(home string) (Redactor, error) {
 const maxRunLogin = 64 << 10
 
 // runLogin is the Codex login a run left in its home, or nil when there
-// is none. The run could replace it with anything, so it is read only
-// within home, and only as a regular file of at most maxRunLogin bytes:
-// a link out of home, a FIFO or a device would have cech eval read
-// another file, wait or read forever.
+// is none, as readLogin reads it.
 func runLogin(home string) ([]byte, error) {
-	const name = ".codex/auth.json"
-	root, err := os.OpenRoot(home)
+	return readLogin(home, ".codex/auth.json")
+}
+
+// readLogin is the Codex login at name in dir, a folder a container
+// wrote, or nil when there is none. The container could replace it with
+// anything, so it is read only within dir, and only as a regular file of
+// at most maxRunLogin bytes: a link out of dir, a FIFO or a device would
+// have cech eval read another file, wait or read forever.
+func readLogin(dir, name string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -135,9 +140,9 @@ func runLogin(home string) ([]byte, error) {
 	case err != nil:
 		return nil, fmt.Errorf("reading the run's Codex login: %w", err)
 	case !info.Mode().IsRegular():
-		return nil, errors.New("the run left its Codex login as something other than a regular file")
+		return nil, errors.New("the Codex login is something other than a regular file")
 	case info.Size() > maxRunLogin:
-		return nil, fmt.Errorf("the run left a Codex login of %d bytes, over the limit of %d", info.Size(), maxRunLogin)
+		return nil, fmt.Errorf("the Codex login is %d bytes, over the limit of %d", info.Size(), maxRunLogin)
 	}
 	f, err := root.Open(name)
 	if err != nil {
@@ -146,7 +151,7 @@ func runLogin(home string) ([]byte, error) {
 	defer func() { _ = f.Close() }()
 	src, err := io.ReadAll(io.LimitReader(f, maxRunLogin+1))
 	if err == nil && len(src) > maxRunLogin {
-		err = fmt.Errorf("the run left a Codex login over the limit of %d bytes", maxRunLogin)
+		err = fmt.Errorf("the Codex login is over the limit of %d bytes", maxRunLogin)
 	}
 	return src, err
 }

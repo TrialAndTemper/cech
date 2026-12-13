@@ -124,9 +124,12 @@ func RefreshCodexLogin(ctx context.Context, e *Engine, s Settings, login, scratc
 		e.mount(home, "/cech/codex-home", false), s.Image, "codex", "login", "status"); serr != nil {
 		return serr
 	}
-	out, err := os.ReadFile(filepath.Join(home, "auth.json")) // #nosec G304 -- the copy in scratch
+	out, err := readLogin(home, "auth.json")
 	if err != nil {
 		return err
+	}
+	if out == nil {
+		return errors.New("codex login status left no Codex login")
 	}
 	if bytes.Equal(out, src) {
 		return nil
