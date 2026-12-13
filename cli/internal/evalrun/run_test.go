@@ -26,6 +26,9 @@ type fakeEngine struct {
 	login string
 	// block makes the harness's run wait until its context ends.
 	block bool
+	// large makes the harness's run also create BIG, a sparse file of
+	// more bytes than cech eval reads.
+	large bool
 }
 
 func (f *fakeEngine) exec(ctx context.Context, env []string, _ string, args ...string) ([]byte, []byte, error) {
@@ -58,6 +61,10 @@ func (f *fakeEngine) exec(ctx context.Context, env []string, _ string, args ...s
 			v, _ := strings.CutPrefix(a, "--volume=")
 			if ws, _, ok := strings.Cut(v, ":"+ctrWorkspace); ok && ws != v {
 				_ = os.WriteFile(filepath.Join(ws, "COMMIT_MSG"), []byte("Fix\n\nChange-Kind: fix\n"), 0o600)
+				if f.large {
+					_ = os.WriteFile(filepath.Join(ws, "BIG"), nil, 0o600)
+					_ = os.Truncate(filepath.Join(ws, "BIG"), maxCreatedFile+1)
+				}
 			}
 		}
 	}
@@ -182,6 +189,53 @@ func TestExecuteClaude(t *testing.T) {
 	}
 }
 
+// TestExecuteLargeFile checks that a file of the run's workspace over
+// maxCreatedFile bytes is not a created file, whether the run made it or
+// resized one of the fixture project's files: it is neither read, listed
+// nor copied, so a run cannot make cech eval read more than memory holds,
+// and the run folder still grades.
+func TestExecuteLargeFile(t *testing.T) {
+	b := testBatch(&fakeEngine{out: map[string]string{"claude -p": claudeRaw}, write: true, large: true})
+	project, _ := fixture(t)
+	root := t.TempDir()
+	caseDir := "evals/writing/cech-example/c"
+	if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(caseDir)), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	toml := "family = \"content\"\nexpect = \"better\"\nclaim = \"A commit message is written.\"\n\n[[graders]]\nname = \"file-written\"\ntype = \"file_exists\"\npath = \"COMMIT_MSG\"\n\n[recordings.claude-code]\npass = [\"a\"]\nfail = [\"b\"]\n\n[recordings.codex]\npass = [\"a\"]\nfail = [\"b\"]\n"
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(caseDir), "cech.toml"), []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i, size := range []int64{0, maxCreatedFile + 2} {
+		if size > 0 {
+			if err := os.WriteFile(filepath.Join(project, "BIG"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Truncate(filepath.Join(project, "BIG"), size); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := fmt.Sprintf("run%d", i)
+		out := filepath.Join(root, run)
+		res, err := b.Execute(context.Background(), Run{
+			Harness: claudeCode, ID: run, Prompt: "x", Project: project,
+			Credential: Credential{Kind: "subscription", Env: "CLAUDE_CODE_OAUTH_TOKEN"}, Out: out,
+		}, t.TempDir())
+		if err != nil || res.Err != nil {
+			t.Fatalf("Execute: %v, run error %v", err, res.Err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(out, "created.txt")); string(got) != "COMMIT_MSG\n" {
+			t.Errorf("%s: created.txt = %q; want COMMIT_MSG alone", run, got)
+		}
+		if _, serr := os.Stat(filepath.Join(out, "workspace", "BIG")); serr == nil {
+			t.Errorf("%s: BIG copied", run)
+		}
+		if v, gerr := evals.GradeRun(os.DirFS(root), "", "cech-example", caseDir, run, claudeCode); gerr != nil || !v.Pass {
+			t.Errorf("%s: GradeRun = %+v, %v; want a pass", run, v, gerr)
+		}
+	}
+}
+
 // TestExecuteCodexLogin checks that a Codex run gets a copy of the login
 // in its home, its telemetry settings, and a list of what it loaded
 // (criteria 12 and 21).
@@ -284,7 +338,7 @@ func TestCreatedFiles(t *testing.T) {
 	write("same", "a")
 	write("changed", "a")
 	write("gone", "a")
-	before, err := files(ws)
+	before, err := files(ws, maxCreatedFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +348,7 @@ func TestCreatedFiles(t *testing.T) {
 	if rerr := os.Remove(filepath.Join(ws, "gone")); rerr != nil {
 		t.Fatal(rerr)
 	}
-	after, err := files(ws)
+	after, err := files(ws, maxCreatedFile)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -110,7 +111,7 @@ func (b *Batch) Execute(ctx context.Context, r Run, scratch string) (Result, err
 	if err := b.writeHome(home, r); err != nil {
 		return Result{}, err
 	}
-	before, err := files(ws)
+	before, err := files(ws, maxCreatedFile)
 	if err != nil {
 		return Result{}, err
 	}
@@ -405,12 +406,12 @@ func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte,
 			return werr
 		}
 	}
-	after, err := files(ws)
+	after, err := files(ws, maxCreatedFile)
 	if err != nil {
 		return err
 	}
 	created := createdFiles(before, after)
-	if cerr := copyFiles(ws, filepath.Join(r.Out, "workspace"), created, red); cerr != nil {
+	if cerr := copyFiles(ws, filepath.Join(r.Out, "workspace"), created, red, maxCreatedFile); cerr != nil {
 		return cerr
 	}
 	list := red.String(strings.Join(created, "\n"))
@@ -445,7 +446,8 @@ func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte,
 // copyFiles copies the files at the slash-separated paths from the
 // folder src into the folder dst, through roots, so no path leaves
 // either, with red's credentials replaced in their paths and contents.
-func copyFiles(src, dst string, paths []string, red Redactor) error {
+// With a limit above 0, a file of more bytes than limit is an error.
+func copyFiles(src, dst string, paths []string, red Redactor, limit int64) error {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -463,9 +465,12 @@ func copyFiles(src, dst string, paths []string, red Redactor) error {
 	}
 	defer func() { _ = to.Close() }()
 	for _, p := range paths {
-		data, err := from.ReadFile(p)
+		data, over, err := readFile(from.FS(), p, limit)
 		if err != nil {
 			return err
+		}
+		if over {
+			return fmt.Errorf("%s grew past %d bytes", p, limit)
 		}
 		q := red.String(p)
 		if dir := path.Dir(q); dir != "." {
@@ -556,17 +561,24 @@ func addRouting(ws string, rows []string) error {
 
 // copyTree copies the regular files and folders of src into dst.
 func copyTree(src, dst string) error {
-	paths, err := files(src)
+	paths, err := files(src, 0)
 	if err != nil {
 		return err
 	}
-	return copyFiles(src, dst, slices.Sorted(maps.Keys(paths)), Redactor{})
+	return copyFiles(src, dst, slices.Sorted(maps.Keys(paths)), Redactor{}, 0)
 }
+
+// maxCreatedFile is the largest file of a run's workspace that cech eval
+// reads, before and after the run: a run can make a file far larger than
+// memory at almost no cost, such as a sparse one. A larger file is not a
+// created file.
+const maxCreatedFile = 1 << 20
 
 // files lists the regular files of root outside .git/, by path with
 // forward slashes, each with its content's hash, read through a root
-// so a symbolic link cannot lead outside it.
-func files(root string) (map[string][32]byte, error) {
+// so a symbolic link cannot lead outside it. With a limit above 0, a
+// file of more bytes than limit is left out, unread.
+func files(root string, limit int64) (map[string][32]byte, error) {
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
@@ -583,12 +595,11 @@ func files(root string) (map[string][32]byte, error) {
 		case !d.Type().IsRegular():
 			return nil
 		}
-		data, err := fs.ReadFile(fsys, p)
-		if err != nil {
-			return err
+		data, over, err := readFile(fsys, p, limit)
+		if err == nil && !over {
+			out[p] = sha256.Sum256(data)
 		}
-		out[p] = sha256.Sum256(data)
-		return nil
+		return err
 	})
 	return out, err
 }
@@ -604,4 +615,32 @@ func createdFiles(before, after map[string][32]byte) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// readFile reads the regular file p of fsys, and says whether it holds
+// more bytes than limit, in which case it reads none. A limit of 0 reads
+// it whole.
+func readFile(fsys fs.FS, p string, limit int64) (data []byte, over bool, err error) {
+	f, err := fsys.Open(p)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	switch {
+	case err != nil:
+		return nil, false, err
+	case !info.Mode().IsRegular():
+		return nil, false, fmt.Errorf("%s is not a regular file", p)
+	case limit > 0 && info.Size() > limit:
+		return nil, true, nil
+	case limit == 0:
+		data, err = io.ReadAll(f)
+		return data, false, err
+	}
+	data, err = io.ReadAll(io.LimitReader(f, limit+1))
+	if int64(len(data)) > limit {
+		return nil, true, err
+	}
+	return data, false, err
 }
