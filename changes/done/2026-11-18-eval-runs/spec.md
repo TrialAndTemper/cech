@@ -71,7 +71,8 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
     The forwarder runs only socat, reaches no other network, and is the only container without its SELinux label (research, Where runs happen and on whose account).
     Test: `cli/internal/evalrun/run_test.go` `TestExecuteClaude`, `TestFilter`, `TestStartBatch`
 16. Every container `cech eval` starts has no capabilities, cannot gain privileges, has limits on its processes and memory, and carries its batch's label and name.
-    Test: `cli/internal/evalrun/run_test.go` `TestStartBatch`
+    `cech eval` removes each temporary folder it mounts into a container, even one whose permissions the container took away.
+    Test: `cli/internal/evalrun/run_test.go` `TestStartBatch`; `cli/internal/evalrun/remove_unix_test.go` `TestRemoveAll`
 17. A case's arms run in one batch, as ADR 26 item 2 defines it, with the cheapest model of each harness.
     Test: `cli/internal/evalrun/run_test.go` `TestExecuteClaude`; `cli/internal/releaserun/releaserun_test.go` `TestRunBuildsEachArm`
 18. A workflow builds the image from `images/eval/Containerfile`, with each base image pinned by digest and each harness at an exact version with its checksum, the newest release at least a week old (ADR 5 item 10), and publishes it to the GitHub container registry as a public package.
