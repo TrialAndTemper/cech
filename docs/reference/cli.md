@@ -73,7 +73,7 @@ It pulls the image if the engine does not hold it, and exits 3 if it cannot, the
 Claude Code is not in the image: before the first Claude Code run, `cech eval` installs the version the image pins into `cech/claude-code/` in the user's cache folder (`~/.cache` on Linux, `~/Library/Caches` on macOS), and each run mounts it read-only.
 
 Each harness needs one credential.
-For each variable in the table, in order, `cech eval` looks in the environment and then in the system keyring, under the service `cech` with the variable's name as the user name; the first one found wins.
+For each variable in the table, in order, `cech eval` looks in the environment and then in the system keyring, under the service `cech` with the variable's name as the user name, and trims surrounding whitespace from the keyring's entry; the first one found wins.
 
 | Harness | Credential, first found wins |
 | --- | --- |

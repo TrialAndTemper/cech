@@ -2,6 +2,7 @@ package evalrun
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/zalando/go-keyring"
 )
@@ -17,9 +18,11 @@ const KeyringService = "cech"
 var keyringGet = keyring.Get
 
 // FromKeyring returns the secret stored for name, or "" when the keyring
-// has none, so cech eval tries the next credential (criterion 20). An
-// error says the keyring could not be read, which the message for a
-// harness without a credential gives.
+// has none, so cech eval tries the next credential (criterion 20). It
+// trims surrounding whitespace: no credential has any, but piping a key
+// into the keyring's tool can leave a line break. An error says the
+// keyring could not be read, which the message for a harness without a
+// credential gives.
 func FromKeyring(name string) (string, error) {
 	v, err := keyringGet(KeyringService, name)
 	if err != nil {
@@ -28,5 +31,5 @@ func FromKeyring(name string) (string, error) {
 		}
 		return "", err
 	}
-	return v, nil
+	return strings.TrimSpace(v), nil
 }

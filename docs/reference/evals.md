@@ -122,7 +122,7 @@ A run's folder holds a recording, as [Recordings](#recordings) defines it, and:
 
 A file of more than 1 MiB in the run's workspace after the run is not a created file: it is not read, listed in `created.txt` or copied into `workspace/`, so graders judge it as a file the run did not create.
 An interrupt removes the folder of each run it stopped.
-In every file and path of a run's folder, in why it errored and in why the check stopped early, `cech eval` replaces the run's credential with `[credential removed]`, and on Codex each string of 16 bytes or more in the ChatGPT login, as copied and as the run left it.
+In every file and path of a run's folder, in why it errored and in why the check stopped early, `cech eval` replaces the run's credential with `[credential removed]`, and on Codex each string of 16 bytes or more in the ChatGPT login, as copied and as the run left it; it also replaces each of these with surrounding whitespace trimmed, when 16 bytes or more are left.
 It replaces them the same way in why refreshing the login failed, as copied and as `codex login status` left it.
 Of the container engine's error output, it keeps about the last 2,048 bytes, from the first space or line break in them, so no part of a word cut in two is kept.
 A run whose folder still holds a credential afterwards keeps only `key.json` and a `run.json` that says so, and counts as a run that errors.
