@@ -12,8 +12,9 @@ import (
 )
 
 // ErrNoEngine is returned when neither Podman nor Docker is found; the
-// caller exits with status 3 (criterion 29).
-var ErrNoEngine = errors.New("found neither podman nor docker; cech eval runs each model run in a container (ADR 26)")
+// caller exits with status 3 (criterion 29). Each run needs a container
+// (ADR 26).
+var ErrNoEngine = errors.New("found neither podman nor docker; cech eval runs each model run in a container")
 
 // Engine runs containers with Podman or Docker, whose command lines
 // agree on what the runner uses.
