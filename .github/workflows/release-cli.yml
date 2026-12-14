@@ -1,12 +1,19 @@
-# Checks and builds a release of the cech CLI (ADR 29). A maintainer
-# starts it on main with a version and a commit of main. It checks
-# both, runs the gates and the vulnerability check on the commit, and
-# builds the archives and the notes on Linux and the archives again on
-# Windows, which must give the same bytes. It writes nothing to the
-# repository. docs/reference/cli-releases.md lists its jobs.
+# Releases the cech CLI (ADR 29): the only way a cli/vX.Y.Z or
+# cli/vX.Y.Z-rc.N tag is created. A maintainer starts it on main with a
+# version and a commit of main. It checks both, runs the gates and the
+# vulnerability check on the commit, builds the archives and the notes
+# on Linux and the archives again on Windows, which must give the same
+# bytes, and makes a draft release whose files it checks against what
+# it built. Once a maintainer approves, one job publishes the draft
+# with a token of the release app, which makes the tag in the same
+# request.
+#
+# A tag ruleset lets only that app create cli/ tags, and another
+# keeps every release tag from moving or being deleted.
+# docs/guides/release-the-cli.md walks a maintainer through a release.
 name: release cli
 # The inputs and who started the run, so a maintainer can tell runs
-# apart; run-name is not run as shell.
+# apart before approving one; run-name is not run as shell.
 run-name: release cli ${{ inputs.version }} at ${{ inputs.commit }} by ${{ github.triggering_actor }}
 
 on:
@@ -40,7 +47,7 @@ jobs:
   # commit holds the newest release and, unless the version's tag
   # already points to it, is main's newest. Its outputs carry the
   # checked values to the other jobs, which never read the inputs
-  # themselves, and its summary shows them.
+  # themselves, and its summary shows them to the approver.
   plan:
     name: plan
     runs-on: ubuntu-24.04
@@ -56,7 +63,9 @@ jobs:
       prerelease: ${{ steps.plan.outputs.prerelease }}
       tags: ${{ steps.plan.outputs.tags }}
     steps:
-      # Another branch's copy of this file could differ. A full hash, so the run's title names the commit, not free
+      # Another branch's copy of this file could differ, and the
+      # release environment would hold its publish job back anyway.
+      # A full hash, so the run's title names the commit, not free
       # text that git would also read as one.
       - name: require main and a commit hash
         env:
@@ -112,10 +121,13 @@ jobs:
   # The gates of ci.yml's check job, on the commit. The commits gate is
   # left out: it checks the messages of a range, which main's own CI
   # already checked. With CECH_RANGE unset, the term gate checks the
-  # commit's tree, ref names and tag messages.
+  # commit's tree, ref names and tag messages. A run for a version
+  # whose tag exists skips this job: publishing made the tag, after the
+  # gates had passed, and a link that has died since must not fail it.
   gates:
     name: gates (${{ matrix.os }})
     needs: plan
+    if: ${{ needs.plan.outputs.exists == 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -145,7 +157,8 @@ jobs:
 
   # Known vulnerabilities in the commit's modules and Go block a
   # release, though not a merge, since users keep a release they
-  # installed (ADR 29).
+  # installed (ADR 29). It runs even when the tag exists, as finishing
+  # a draft left on the tag can come long after the first run.
   vuln:
     name: vuln
     needs: plan
@@ -169,9 +182,9 @@ jobs:
         run: mise run vuln
 
   # Builds every archive and writes the notes on Linux, before anything
-  # is tagged, in a job that can write nothing. The rebuild job builds
-  # the archives again and must get the same SHA256SUMS, so no archive
-  # passes between jobs.
+  # is tagged, in a job that can write nothing. The rebuild and draft
+  # jobs build the archives again and must get the same SHA256SUMS, so
+  # no archive passes between jobs.
   build:
     name: build
     needs: plan
@@ -263,3 +276,437 @@ jobs:
         run: |
           printf '%s\n' "${SUMS}" > "${RUNNER_TEMP}/SHA256SUMS.linux"
           mise run release:cli -- build --version "${VERSION}" --out "${RUNNER_TEMP}/dist" --expect "${RUNNER_TEMP}/SHA256SUMS.linux"
+
+  # Makes the release as a draft before the tag exists, so that the
+  # publish job makes the tag by publishing it: anyone who may write the
+  # repository can publish a release on a tag that exists, and such a
+  # release would be public before this run could check it. It builds
+  # the archives a third time, checks them against the build job's
+  # sums, and uploads them with the build job's SHA256SUMS and notes,
+  # then checks that the draft holds exactly those files, by the SHA-256
+  # digest the host keeps for each. It runs before the approval: a
+  # draft is not public, and the next run replaces one that a rejected
+  # run left. Its token may write releases while the commit's code
+  # builds; the commit is on main and passed the gates, in this run or
+  # in the run that made its tag, and mise-action does not put its
+  # token in the environment of later steps.
+  draft:
+    name: draft
+    needs: [plan, gates, vuln, build, rebuild]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success'
+      && needs.rebuild.result == 'success' && needs.vuln.result == 'success'
+      && (needs.plan.outputs.exists == 'true' || needs.gates.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the draft release
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      id: ${{ steps.tagged.outputs.id || steps.draft.outputs.id }}
+      published: ${{ steps.tagged.outputs.published || steps.draft.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+
+      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        with:
+          version: 2026.10.3
+          cache: false
+
+      - name: build and compare
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          printf '%s\n' "${SUMS}" > "${RUNNER_TEMP}/SHA256SUMS.build"
+          mise run release:cli -- build --version "${VERSION}" --out "${RUNNER_TEMP}/dist" --expect "${RUNNER_TEMP}/SHA256SUMS.build"
+
+      # want is each file's digest and name, as the host lists them;
+      # the next step, publish and the check after it build want and
+      # read the files the same way, so change all four together.
+      # `same <id>` tells whether that release holds exactly those
+      # files; a failed request stops the step, so it is never taken
+      # for a release with other files. Only publishing makes the tag,
+      # so the tag has one of:
+      # - its published release, which this run leaves as it is;
+      # - the draft of a run whose publishing made the tag and failed,
+      #   which this run finishes once it is approved;
+      # - neither, as the release or draft was deleted or changed; this
+      #   run then stops and keeps every draft, which may be evidence.
+      # Any other draft on the tag cannot be a run's, so the step logs
+      # who made it and its files before deleting it. `record <id>`
+      # prints that line; the draft step has its own copy, so change
+      # the two together.
+      - name: check the tagged release
+        id: tagged
+        if: ${{ needs.plan.outputs.exists == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          sums="${RUNNER_TEMP}/SHA256SUMS.build"
+          digest=$(sha256sum < "${sums}" | cut -d ' ' -f 1)
+          want=$( (cat "${sums}"; printf '%s  SHA256SUMS\n' "${digest}") | LC_ALL=C sort)
+          same() {
+            local got
+            got=$(gh api "repos/${REPO}/releases/$1" \
+              --jq '.assets[] | "\(.digest // "" | ltrimstr("sha256:"))  \(.name)\(.label // "" | if . == "" then . else "  label " + . end)"') ||
+              { echo "::error::could not read release $1 of ${TAG}"; exit 1; }
+            [[ $(LC_ALL=C sort <<< "${got}") == "${want}" ]]
+          }
+          record() {
+            gh api "repos/${REPO}/releases/$1" \
+              --jq '"draft \(.id) by \(.author.login), made \(.created_at), files: \([.assets[] | "\(.name) by \(.uploader.login)"] | join(", "))"' ||
+              { echo "::error::could not read draft $1 of ${TAG}" >&2; return 1; }
+          }
+          out=$(gh api --paginate "repos/${REPO}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft) \(.target_commitish)"') ||
+            { echo "::error::could not list the releases"; exit 1; }
+          id=$(awk '$2 == "false" { print $1; exit }' <<< "${out}")
+          if [[ -n ${id} ]]; then
+            if ! same "${id}"; then
+              echo "::error::the published release of ${TAG} holds files this run did not build; it is not this workflow's release, so record it, delete it at once and report it as the release guide says"
+              exit 1
+            fi
+            echo "${TAG} is already published with these files"
+            printf 'id=%s\npublished=true\n' "${id}" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          mapfile -t ours < <(awk '$3 == ENVIRON["COMMIT"] { print $1 }' <<< "${out}")
+          for r in "${ours[@]}"; do
+            if same "${r}"; then
+              id=${r}
+              break
+            fi
+          done
+          if [[ -z ${id} ]]; then
+            echo "::error::${TAG} has no published release and no draft on ${COMMIT} with the files built, so this workflow cannot finish it; report any draft listed below and follow the release guide's Delete an unpublished tag"
+            awk 'NF { print "draft " $1 " on " $3 }' <<< "${out}"
+            exit 1
+          fi
+          mapfile -t others < <(awk -v id="${id}" 'NF && $1 != id { print $1 }' <<< "${out}")
+          for r in "${others[@]}"; do
+            record "${r}" || exit 1
+            echo "::warning::draft ${r} of ${TAG} is not this workflow's, as no run makes a second draft on a tag; deleting it, so report it as the release guide's Report tampering says"
+            gh api --method DELETE "repos/${REPO}/releases/${r}" > /dev/null ||
+              { echo "::error::could not delete draft ${r} of ${TAG}"; exit 1; }
+          done
+          echo "${TAG} has draft ${id} on ${COMMIT} with the files built; publish finishes it"
+          printf 'id=%s\npublished=false\n' "${id}" >> "${GITHUB_OUTPUT}"
+
+      # Without the tag, every release of it is a draft, perhaps a
+      # writer's with other files, title or flags, and is replaced. It
+      # uploads the build job's SHA256SUMS and the files it names,
+      # checked against it just before the upload. A tag made since plan
+      # ran, as by a newer run of the same version, makes this run
+      # stale; its files are not the tag's.
+      - name: draft
+        id: draft
+        if: ${{ needs.plan.outputs.exists != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+          NOTES: ${{ needs.build.outputs.notes }}
+        run: |
+          dist="${RUNNER_TEMP}/dist"
+          sums="${RUNNER_TEMP}/SHA256SUMS.build"
+          printf '%s\n' "${NOTES}" > "${RUNNER_TEMP}/notes.md"
+          cp "${sums}" "${dist}/SHA256SUMS"
+          (cd "${dist}" && sha256sum --check --strict --quiet SHA256SUMS)
+          mapfile -t names < <(sed 's/^[0-9a-f]*  //' "${sums}")
+          files=("${names[@]/#/${dist}/}" "${dist}/SHA256SUMS")
+          digest=$(sha256sum < "${sums}" | cut -d ' ' -f 1)
+          want=$( (cat "${sums}"; printf '%s  SHA256SUMS\n' "${digest}") | LC_ALL=C sort)
+          same() {
+            local got
+            got=$(gh api "repos/${REPO}/releases/$1" \
+              --jq '.assets[] | "\(.digest // "" | ltrimstr("sha256:"))  \(.name)\(.label // "" | if . == "" then . else "  label " + . end)"') ||
+              { echo "::error::could not read release $1 of ${TAG}"; exit 1; }
+            [[ $(LC_ALL=C sort <<< "${got}") == "${want}" ]]
+          }
+          record() {
+            gh api "repos/${REPO}/releases/$1" \
+              --jq '"draft \(.id) by \(.author.login), made \(.created_at), files: \([.assets[] | "\(.name) by \(.uploader.login)"] | join(", "))"' ||
+              { echo "::error::could not read draft $1 of ${TAG}" >&2; return 1; }
+          }
+          find_releases() {
+            local out
+            out=$(gh api --paginate "repos/${REPO}/releases?per_page=100" \
+              --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"') ||
+              { echo "::error::could not list the releases"; exit 1; }
+            found=()
+            if [[ -n ${out} ]]; then
+              mapfile -t found <<< "${out}"
+            fi
+          }
+          find_releases
+          tagged=$(gh api "repos/${REPO}/git/matching-refs/tags/${TAG}" \
+            --jq '.[] | select(.ref == "refs/tags/" + env.TAG) | .object.sha') ||
+            { echo "::error::could not read the tag ${TAG}"; exit 1; }
+          if [[ -n ${tagged} ]]; then
+            echo "::error::${TAG} was made after plan ran, on ${tagged}; this run is stale, so start a new run"
+            exit 1
+          fi
+          for r in "${found[@]}"; do
+            if [[ ${r##* } != true ]]; then
+              echo "::error::${TAG} was published after plan ran; this run is stale, so start a new run"
+              exit 1
+            fi
+            line=$(record "${r%% *}") || exit 1
+            echo "deleting ${line}"
+            rest=${line// by github-actions\[bot\]/}
+            [[ ${rest} != *" by "* ]] ||
+              echo "::warning::draft ${r%% *} of ${TAG} was made by, or has a file uploaded by, someone other than github-actions[bot]; report it as the release guide's Report tampering says"
+            gh api --method DELETE "repos/${REPO}/releases/${r%% *}" > /dev/null ||
+              { echo "::error::could not delete draft ${r%% *} of ${TAG}"; exit 1; }
+          done
+          flags=(--target "${COMMIT}")
+          if [[ ${PRERELEASE} == true ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "${TAG}" --repo "${REPO}" --draft --latest=false \
+            --title "cech ${VERSION}" --notes-file "${RUNNER_TEMP}/notes.md" "${flags[@]}" "${files[@]}" ||
+            { echo "::error::could not make the draft of ${TAG}; start a new run, which replaces it"; exit 1; }
+          find_releases
+          read -r id draft <<< "${found[0]:-}"
+          if [[ ${#found[@]} -ne 1 || ${draft} != true ]]; then
+            echo "::error::${TAG} should have only this run's draft, but has ${#found[@]} releases (ID and draft flag: ${found[*]}); record them as the release guide says, then start a new run"
+            exit 1
+          fi
+          echo "made draft ${id} of ${TAG}"
+          # The host may take a moment to show an upload's digest.
+          for attempt in 1 2 3 4 5 6; do
+            if same "${id}"; then
+              echo "id=${id}" >> "${GITHUB_OUTPUT}"
+              echo "published=false" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+            if [[ ${attempt} -lt 6 ]]; then
+              sleep "${attempt}"
+            fi
+          done
+          echo "::error::the draft of ${TAG} does not hold exactly the files built; nothing was tagged, so record the releases on the tag as the release guide says, then start a new run"
+          exit 1
+
+  # Publishes the draft, which makes its tag in the same request. The
+  # release environment holds the run for a maintainer's approval and
+  # gives the release app's key to the jobs that name it, only this
+  # one, which builds nothing and runs no program of the commit, only
+  # these steps, which come from the run's copy of this file. The app is the only actor the tag
+  # ruleset lets create cli/ tags, so no one can publish a release of
+  # the version before this job does, and the host refuses a second
+  # published release on a tag once this one is.
+  publish:
+    name: publish
+    needs: [plan, build, draft]
+    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.draft.outputs.published == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The run's title and summary name who started it, which the
+      # approver checks, so only that person may re-run it.
+      - name: require the run's starter
+        env:
+          ACTOR: ${{ github.actor }}
+          TRIGGERING: ${{ github.triggering_actor }}
+        run: |
+          if [[ ${TRIGGERING} != "${ACTOR}" ]]; then
+            echo "::error::${TRIGGERING} re-ran a run that ${ACTOR} started; start a new run instead"
+            exit 1
+          fi
+
+      # The token lasts an hour, holds only contents: write on this
+      # repository, and the action revokes it when the job ends.
+      - name: get the release app's token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.CLI_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CLI_RELEASE_APP_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      # One step, so that nothing runs between the checks and
+      # publishing. A writer can change, move or delete the draft while
+      # the run waits, so the step checks, in this order, that:
+      # - the release is this run's draft, on the tag and commit, or,
+      #   when this job runs again after it published, its published
+      #   release;
+      # - the tag does not exist, or is on the commit, made by a
+      #   publishing request of this workflow that failed;
+      # - without the tag, plan saw no tag either, as an admin may have
+      #   deleted it, and the host's CLI release tags, those that name a
+      #   version, are the ones plan saw, as a job run again from an old
+      #   run must not release out of order;
+      # - the tag has no other release, which would stay beside this one;
+      # - the files are the ones built, checked last to leave the least
+      #   time before publishing.
+      # Publishing names the tag, commit, title, notes and pre-release
+      # flag, so that none of them can be changed in those seconds,
+      # never marks the release as the latest, and makes the tag on the
+      # commit. After a failed request, the step reads the release
+      # again before it retries. `state` prints the release's tag,
+      # draft flag and commit; called as `st=$(state) || exit 1`, its
+      # error goes to stderr, which `$(state)` does not capture. `same`
+      # is as in the draft job, for `${ID}`. `read_tags` sets `tagged`
+      # to the commit the tag points to, empty without the tag, and
+      # `now` to the host's other CLI release tags as plan lists them, in
+      # byte order; `grep -x` fails on no match.
+      - name: publish
+        id: publish
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+          TAGS: ${{ needs.plan.outputs.tags }}
+          EXISTS: ${{ needs.plan.outputs.exists }}
+          ID: ${{ needs.draft.outputs.id }}
+          SUMS: ${{ needs.build.outputs.sums }}
+          NOTES: ${{ needs.build.outputs.notes }}
+        run: |
+          sums="${RUNNER_TEMP}/SHA256SUMS.build"
+          printf '%s\n' "${SUMS}" > "${sums}"
+          printf '%s\n' "${NOTES}" > "${RUNNER_TEMP}/notes.md"
+          digest=$(sha256sum < "${sums}" | cut -d ' ' -f 1)
+          want=$( (cat "${sums}"; printf '%s  SHA256SUMS\n' "${digest}") | LC_ALL=C sort)
+          state() {
+            if gh api "repos/${REPO}/releases/${ID}" --jq '"\(.tag_name) \(.draft) \(.target_commitish)"' 2> "${RUNNER_TEMP}/err"; then
+              return
+            elif grep -q 'HTTP 404' "${RUNNER_TEMP}/err"; then
+              echo "::error::release ${ID} of ${TAG} was deleted; nothing was published, so start a new run" >&2
+            else
+              cat "${RUNNER_TEMP}/err" >&2
+              echo "::error::could not read release ${ID} of ${TAG}" >&2
+            fi
+            return 1
+          }
+          same() {
+            local got
+            got=$(gh api "repos/${REPO}/releases/${ID}" \
+              --jq '.assets[] | "\(.digest // "" | ltrimstr("sha256:"))  \(.name)\(.label // "" | if . == "" then . else "  label " + . end)"') ||
+              { echo "::error::could not read release ${ID} of ${TAG}"; exit 1; }
+            [[ $(LC_ALL=C sort <<< "${got}") == "${want}" ]]
+          }
+          read_tags() {
+            local refs
+            refs=$(gh api --paginate "repos/${REPO}/git/matching-refs/tags/cli/v" \
+              --jq '.[] | "\(.ref) \(.object.sha)"') ||
+              { echo "::error::could not read the CLI release tags"; exit 1; }
+            tagged=$(awk -v ref="refs/tags/${TAG}" '$1 == ref { print $2 }' <<< "${refs}")
+            now=$(cut -d ' ' -f 1 <<< "${refs}" | cut -d / -f 3- | { grep -vxF "${TAG}" || true; } |
+              { grep -xE 'cli/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?' || true; } |
+              LC_ALL=C sort | paste -sd, -)
+          }
+
+          st=$(state) || exit 1
+          read -r st_tag st_draft st_target <<< "${st}"
+          if [[ ${st_tag} != "${TAG}" || ${st_target} != "${COMMIT}" ]]; then
+            echo "::error::release ${ID} is now \"${st}\", not this run's draft of ${TAG} on ${COMMIT}; nothing was published, so start a new run"
+            exit 1
+          fi
+          if [[ ${st_draft} == true ]]; then
+            read_tags
+            # Only the app makes tags: one on the commit was made by a
+            # publishing request of this workflow that failed; one
+            # elsewhere is a newer run's.
+            if [[ -n ${tagged} && ${tagged} != "${COMMIT}" ]]; then
+              echo "::error::${TAG} was made after plan ran, on ${tagged}; this run is stale, so start a new run"
+              exit 1
+            fi
+            if [[ -z ${tagged} && ${EXISTS} == true ]]; then
+              echo "::error::${TAG} was deleted since plan saw it; nothing was published"
+              exit 1
+            fi
+            if [[ -z ${tagged} && ${now} != "${TAGS}" ]]; then
+              echo "::error::the CLI release tags changed since plan ran (now: ${now:-none}); start a new run"
+              exit 1
+            fi
+            others=$(gh api --paginate "repos/${REPO}/releases?per_page=100" \
+              --jq '.[] | select(.tag_name == env.TAG and (.id | tostring) != env.ID) | .id') ||
+              { echo "::error::could not list the releases"; exit 1; }
+            if [[ -n ${others} ]]; then
+              echo "::error::${TAG} has another release, ${others//$'\n'/, }; nothing was published, so act as the release guide says"
+              exit 1
+            fi
+            if ! same; then
+              echo "::error::release ${ID} of ${TAG} changed after the draft job checked it; nothing was published, so start a new run"
+              exit 1
+            fi
+            echo "sent=true" >> "${GITHUB_OUTPUT}"
+            for attempt in 1 2 3; do
+              if gh api --method PATCH "repos/${REPO}/releases/${ID}" -F draft=false -f make_latest=false \
+                -f tag_name="${TAG}" -f target_commitish="${COMMIT}" -f name="cech ${VERSION}" \
+                -F prerelease="${PRERELEASE}" -F body=@"${RUNNER_TEMP}/notes.md" > /dev/null; then
+                exit 0
+              fi
+              st=$(state) || exit 1
+              [[ ${st} != "${TAG} false "* ]] || exit 0
+              [[ ${attempt} -eq 3 ]] || sleep "${attempt}"
+            done
+            echo "::error::publishing ${TAG} failed, and may have happened anyway; fix any host setting the error names, then re-run this job at once"
+            exit 1
+          fi
+          echo "sent=true" >> "${GITHUB_OUTPUT}"
+
+      # Published files and tags cannot change; this catches a change
+      # made between the checks above and publishing. Publishing makes a
+      # lightweight tag, whose object is the commit itself. A step of its
+      # own: actionlint 1.7.12 hung on Windows on a run script of 4,284
+      # bytes and passed on one of 3,762, so keep each script below that.
+      - name: check the published release
+        # Whenever publishing may have happened, even if the run is
+        # cancelled after it.
+        if: ${{ always() && steps.publish.outputs.sent == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          ID: ${{ needs.draft.outputs.id }}
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          sums="${RUNNER_TEMP}/SHA256SUMS.build"
+          printf '%s\n' "${SUMS}" > "${sums}"
+          digest=$(sha256sum < "${sums}" | cut -d ' ' -f 1)
+          want=$( (cat "${sums}"; printf '%s  SHA256SUMS\n' "${digest}") | LC_ALL=C sort)
+          # The host may take a moment to show what it just published.
+          for attempt in 1 2 3 4 5; do
+            got=$(gh api "repos/${REPO}/releases/${ID}" \
+              --jq '"\(.tag_name) \(.draft)", (.assets[] | "\(.digest // "" | ltrimstr("sha256:"))  \(.name)\(.label // "" | if . == "" then . else "  label " + . end)")') ||
+              { echo "::error::could not read release ${ID} of ${TAG}"; exit 1; }
+            if ! tagged=$(gh api "repos/${REPO}/git/ref/tags/${TAG}" --jq .object.sha 2> "${RUNNER_TEMP}/err"); then
+              grep -q 'HTTP 404' "${RUNNER_TEMP}/err" || { cat "${RUNNER_TEMP}/err"; echo "::error::could not read the tag ${TAG}"; exit 1; }
+              tagged=""
+            fi
+            if [[ $(head -n 1 <<< "${got}") == "${TAG} false" && -n ${tagged} ]]; then
+              break
+            fi
+            if [[ ${attempt} -eq 5 ]]; then
+              echo "::error::release ${ID} of ${TAG} does not show as published with its tag yet; re-run this job"
+              exit 1
+            fi
+            sleep "${attempt}"
+          done
+          if [[ ${tagged} != "${COMMIT}" || $(tail -n +2 <<< "${got}" | LC_ALL=C sort) != "${want}" ]]; then
+            echo "::error::the published release of ${TAG} is not the one this run built; record it, delete it at once and report it as the release guide says"
+            exit 1
+          fi
+          echo "published ${TAG}"
