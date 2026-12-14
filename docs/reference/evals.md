@@ -150,7 +150,8 @@ The CLI holds these values for every marketplace:
 | --- | --- |
 | Image | The image `CECH_EVAL_IMAGE` names, or else the digest the eval image workflow published, which a pull request puts in the CLI; until then the CLI holds none |
 | Models | `claude-haiku-5-5` on Claude Code and `gpt-6-luna` on Codex |
-| Hosts | The only hosts a run may reach, through the proxy: `api.anthropic.com`, `statsig.anthropic.com` and `console.anthropic.com` for Claude Code; `chatgpt.com`, `api.openai.com` and `auth.openai.com` for Codex |
+| Hosts | The only hosts a run may reach, through the proxy: `api.anthropic.com` and `console.anthropic.com` for Claude Code; `chatgpt.com`, `api.openai.com` and `auth.openai.com` for Codex |
+| Harness telemetry | Only to `cech eval`: each run sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` on Claude Code and `[analytics] enabled = false` on Codex, which stop each harness sending its own usage data to its vendor; Claude Code then also runs with its built-in feature flags, not those its vendor rolls out, so a skill may behave differently for users whose rolled-out flags differ |
 | Run timeout | 10 minutes |
 | Error share | A case has no result when more than 10% of its runs still error after their rerun, checked from its 20th run on and at the end |
 | Runs at once | 6 on Claude Code and 4 on Codex |

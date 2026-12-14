@@ -12,6 +12,8 @@ Read on 2026-11-18 with Claude Code 2.1.324, and on 2026-11-26 with Codex CLI 0.
 - neither harness sends its OpenTelemetry data to a marketplace: the user or the organisation sets where it goes;
 - neither harness has a hook event for a skill load, and a plugin hook runs on the user's machine with the user's rights.
 
+Read on 2026-12-14 in Claude Code's docs, with Claude Code 2.1.346 installed, and in Codex CLI 0.171.0's source: by default, each harness also sends its own usage data to its vendor, and Codex's names the skills and plugins a session uses, until the user turns it off in the harness.
+
 ## Decision
 
 1. **CECH sends no telemetry.**

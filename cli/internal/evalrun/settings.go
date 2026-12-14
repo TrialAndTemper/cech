@@ -44,7 +44,7 @@ var Defaults = Settings{
 		codex:      "gpt-6-luna",
 	},
 	Hosts: map[string][]string{
-		claudeCode: {"api.anthropic.com", "statsig.anthropic.com", "console.anthropic.com"},
+		claudeCode: {"api.anthropic.com", "console.anthropic.com"},
 		codex:      {"chatgpt.com", "api.openai.com", "auth.openai.com"},
 	},
 	Timeout:   10 * time.Minute,

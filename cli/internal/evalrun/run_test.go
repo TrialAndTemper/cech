@@ -131,7 +131,7 @@ func TestExecuteClaude(t *testing.T) {
 	joined := strings.Join(run, " ")
 	for _, want := range []string{
 		"--network cech-eval-1", "--userns=keep-id", "--env CLAUDE_CODE_OAUTH_TOKEN ", "--env HOME=/cech/home",
-		"--env OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp:4318/r1", ":/cech/plugin:ro,z", "--model claude-haiku-5-5",
+		"--env OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp:4318/r1", "--env CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", ":/cech/plugin:ro,z", "--model claude-haiku-5-5",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("run command lacks %q:\n%s", want, joined)
@@ -256,8 +256,8 @@ func TestExecuteCodexLogin(t *testing.T) {
 		t.Errorf("auth.json in the run's home = %q", got)
 	}
 	conf, _ := os.ReadFile(filepath.Join(scratch, "home", ".codex", "config.toml"))
-	if !strings.Contains(string(conf), `endpoint = "http://otlp:4318/r2/v1/logs", protocol = "binary"`) {
-		t.Errorf("config.toml = %q; want the run's telemetry endpoint", conf)
+	if !strings.Contains(string(conf), `endpoint = "http://otlp:4318/r2/v1/logs", protocol = "binary"`) || !strings.Contains(string(conf), "[analytics]\nenabled = false\n") {
+		t.Errorf("config.toml = %q; want the run's telemetry endpoint and no analytics", conf)
 	}
 	if !slices.Equal(res.Loaded.Skills, []string{"cech-example:cech-example", "skill-creator"}) {
 		t.Errorf("loaded skills = %v", res.Loaded.Skills)

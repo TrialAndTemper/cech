@@ -197,15 +197,19 @@ func (b *Batch) environment(r Run) []string {
 			"OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf",
 			fmt.Sprintf("OTEL_EXPORTER_OTLP_ENDPOINT=http://%s:%d/%s", otlpHost, otlpPort, r.ID),
 			"OTEL_LOGS_EXPORT_INTERVAL=1000",
-			// The folder Claude Code runs from is read-only.
-			"DISABLE_AUTOUPDATER=1",
+			// No usage metrics or error reports to Anthropic, no
+			// feature flags, and no updates, since the folder Claude
+			// Code runs from is read-only; the harness data file's
+			// entry claude-code-run-telemetry probes the logs with it.
+			"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
 		)
 	}
 	return env
 }
 
 // writeHome writes what the run's home needs before the run: a Codex
-// login copy and Codex's telemetry settings.
+// login copy and Codex's telemetry settings, which send its logs to
+// cech eval and no analytics to OpenAI.
 func (b *Batch) writeHome(home string, r Run) error {
 	root, err := os.OpenRoot(home)
 	if err != nil {
@@ -235,7 +239,7 @@ func (b *Batch) writeHome(home string, r Run) error {
 			return err
 		}
 	}
-	conf := fmt.Sprintf("[otel]\nexporter = { otlp-http = { endpoint = %q, protocol = \"binary\" } }\n",
+	conf := fmt.Sprintf("[analytics]\nenabled = false\n\n[otel]\nexporter = { otlp-http = { endpoint = %q, protocol = \"binary\" } }\n",
 		fmt.Sprintf("http://%s:%d/%s/v1/logs", otlpHost, otlpPort, r.ID))
 	return root.WriteFile(".codex/config.toml", []byte(conf), 0o600)
 }
