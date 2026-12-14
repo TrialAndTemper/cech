@@ -111,7 +111,7 @@ A finding about a verdict names the recording and the graders, or the detector, 
 
 ## Run results and reports
 
-The release check ([ADR 27](../adr/0027-the-release-check.md), the [`cech eval` command](cli.md#the-release-check)) writes each run to `evals/results/<commit>/<harness>/<case>/<arm>/<n>/`, where `<n>` counts the arm's runs from 1; a run that errors is made once more, in `<n>-rerun/`, and the rerun takes its place.
+The release check ([ADR 27](../adr/0027-the-release-check.md), the [`cech eval` command](cli.md#the-release-check)) writes each run to `evals/results/<commit>/<harness>/<case>/<arm>/<n>/`, where `<commit>` is the full id of `HEAD`, the commit it ran on, and `<n>` counts the arm's runs from 1; a run that errors is made once more, in `<n>-rerun/`, and the rerun takes its place.
 The arms are `with` and `without` for content and control cases, with `latest-release` too for a content case of a changed plugin that the latest final release had, and `routed` and `unrouted` for trigger cases.
 A run's folder holds a recording, as [Recordings](#recordings) defines it, and:
 

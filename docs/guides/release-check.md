@@ -4,7 +4,7 @@
 
 **Solution:** in the marketplace's root, run `cech eval`.
 It finds the plugins new or changed since the latest final release and runs their eval cases on Claude Code and Codex, each run in a fresh container, adding runs until each bar passes, fails or has no result.
-It saves every run under `evals/results/<commit>/`, and writes the report `evals/reports/<commit>.md`, which you commit before the release.
+It saves every run under `evals/results/<commit>/`, and writes the report `evals/reports/<commit>.md`, which you commit before the release; `<commit>` is the full id of the commit you ran it on.
 
 The check uses a few terms of its own:
 
