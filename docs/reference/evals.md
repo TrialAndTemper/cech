@@ -109,10 +109,40 @@ A trigger recording is graded by the load detector of its harness:
 A recording marked pass loads the skill for `expect = "load"` and does not for `expect = "skip"`; one marked fail, the other way round.
 A finding about a verdict names the recording and the graders, or the detector, that gave the other verdict.
 
+## How the release check decides
+
+A bar is a condition that the runs of a plugin's cases must meet on a harness for the release to pass.
+A case runs in arms, each with its own setup.
+Content and control cases run in `with` and `without`, the plugin installed or not, and a content case of a changed plugin that the latest final release had also runs in `latest-release`, with that release's plugin.
+Trigger cases run in `routed` and `unrouted`, the plugin's routing rows in the project or not.
+Each harness has these bars; the threshold, the false-alarm rate, the cap and the budget are in the values table at the end of [Run results and reports](#run-results-and-reports):
+
+| Bar | Reads | Passes when |
+| --- | --- | --- |
+| `content passes with the plugin` | The `with` runs of each content case | The case passes in more than 80% of them |
+| `routed skill loads when it should` | The `routed` runs of the `load` cases, the same number from each case, the fewest any has | The skill loads in more than 70% of them |
+| `routed skill seldom loads otherwise` | The `routed` runs of the `skip` cases, taken the same way | The skill loads in less than 10% of them |
+| `control does not differ` | The `with` and `without` runs of each control case | Their pass rates differ by less than the threshold, either way |
+| `no drop since the latest final release` | The `with` and `latest-release` runs of each content case of a changed plugin that the latest final release also had | The `with` pass rate is no more than the threshold below the `latest-release` one |
+
+A model's runs vary, so one run proves little, and a fixed number of runs would be too few for some cases and more than others need ([ADR 27](../adr/0027-the-release-check.md) item 4).
+The check instead adds runs to a case until its result is clear.
+
+The check works in rounds.
+Each arm starts with five runs, and in each later round the arms of every unclear bar get five more.
+After each round, every bar reads its range: the pass rates, or differences between two arms, that are still consistent with the runs so far.
+A bar passes when its whole range is on the passing side of its limit, and fails when its whole range is on the other side; a bar still unclear at the cap, or when the budget runs out, has no result.
+For example, against the content bar's 80%, a case that passes every run clears it after about 40 runs, one that fails one run in 20 after about 60, and one that passes 3 runs in 5 fails after about 75.
+A case whose pass rate is close to its bar's limit, or a drop close to the threshold, takes the most runs and often ends with no result; a person then decides whether to release ([ADR 27](../adr/0027-the-release-check.md) item 5).
+
+An ordinary confidence interval holds only when it is read once, after a number of runs fixed in advance; reading it after every five runs and stopping once it looks clear raises false alarms well above 1 in 20.
+The range is therefore a confidence sequence, which holds at the false-alarm rate however often it is read: the predictable plug-in empirical-Bernstein confidence sequence of [Waudby-Smith and Ramdas](https://arxiv.org/abs/2010.09686).
+It weights each run using only the runs before it, so the range stays valid as runs come in, and it narrows faster when the outcomes vary little, as they do for a pass rate near 0% or 100%.
+A comparison of two arms pairs their runs in order, the first of one with the first of the other, and reads the range of the pairs' differences.
+
 ## Run results and reports
 
-The release check ([ADR 27](../adr/0027-the-release-check.md), the [`cech eval` command](cli.md#the-release-check)) writes each run to `evals/results/<commit>/<harness>/<case>/<arm>/<n>/`, where `<commit>` is the full id of `HEAD`, the commit it ran on, and `<n>` counts the arm's runs from 1; a run that errors is made once more, in `<n>-rerun/`, and the rerun takes its place.
-The arms are `with` and `without` for content and control cases, with `latest-release` too for a content case of a changed plugin that the latest final release had, and `routed` and `unrouted` for trigger cases.
+The release check ([ADR 27](../adr/0027-the-release-check.md), the [`cech eval` command](cli.md#the-release-check)) writes each run to `evals/results/<commit>/<harness>/<case>/<arm>/<n>/`, where `<commit>` is the full id of `HEAD`, the commit it ran on, `<arm>` is one of the [arms](#how-the-release-check-decides), and `<n>` counts the arm's runs from 1; a run that errors is made once more, in `<n>-rerun/`, and the rerun takes its place.
 A run's folder holds a recording, as [Recordings](#recordings) defines it, and:
 
 - `loaded.json`, the plugins, skills and MCP servers the harness loaded;
@@ -144,7 +174,7 @@ It then has these sections for each harness:
 A range is the span of pass rates, or of differences between two arms, that the runs allow at the false-alarm rate ([how the release check decides](#how-the-release-check-decides)).
 It gives no path from the machine it ran on.
 
-The CLI holds these values for every marketplace:
+The CLI holds these values for every marketplace, and the bars' limits in the [bars table](#how-the-release-check-decides):
 
 | Value | Is |
 | --- | --- |
@@ -155,26 +185,8 @@ The CLI holds these values for every marketplace:
 | Run timeout | 10 minutes |
 | Error share | A case has no result when more than 10% of its runs still error after their rerun, checked from its 20th run on and at the end |
 | Runs at once | 6 on Claude Code and 4 on Codex |
-| Bars | `content passes with the plugin`: the `with` arm passes in more than 80% of runs; `routed skill loads when it should`: in more than 70% of the `routed` runs of `load` cases, taking the same number of runs from each case, the fewest any has; `routed skill seldom loads otherwise`: in less than 10% of the `routed` runs of `skip` cases, taken the same way; `control does not differ`: `with` and `without` within the threshold; `no drop since the latest final release`: `with` no more than the threshold below `latest-release` |
-| Threshold | 10 points, for the control bar and for a drop since the latest final release |
+| Threshold | 10 percentage points, for the control bar and for a drop since the latest final release |
 | False-alarm rate | 1 in 20 per bar |
-| Cap | 500 runs per arm per case, enough to miss a 15-point drop 1 in 5 times; the estimates of `--dry-run` read it |
+| Cap | 500 runs per arm per case, enough that a drop of 15 percentage points is missed only 1 time in 5; the estimates of `--dry-run` read it |
 | Budget | 10,000 runs per harness per release |
 | Median run time | 10 s on Claude Code and 20 s on Codex, for the estimates of `--dry-run` |
-
-## How the release check decides
-
-A model's runs vary, so one run proves little, and a fixed number of runs would be too few for some cases and more than others need ([ADR 27](../adr/0027-the-release-check.md) item 4).
-The check instead adds runs to a case until its result is clear.
-
-The check works in rounds.
-Each arm starts with five runs, and in each later round the arms of every unclear bar get five more.
-After each round, every bar reads its range: the pass rates, or differences between two arms, that are still consistent with the runs so far.
-A bar passes when its whole range is on the passing side of its limit, and fails when its whole range is on the other side; a bar still unclear at the cap, or when the budget runs out, has no result.
-For example, against the content bar of 80%, a case that passes every run clears it after about 40 runs, one that fails one run in 20 after about 60, and one that passes 3 runs in 5 fails after about 75.
-A case whose pass rate is close to its bar's limit, or a drop close to the threshold, takes the most runs and often ends with no result; a person then decides whether to release ([ADR 27](../adr/0027-the-release-check.md) item 5).
-
-An ordinary confidence interval holds only when it is read once, after a number of runs fixed in advance; reading it after every five runs and stopping once it looks clear raises false alarms well above 1 in 20.
-The range is therefore a confidence sequence, which holds at the false-alarm rate however often it is read: the predictable plug-in empirical-Bernstein confidence sequence of [Waudby-Smith and Ramdas](https://arxiv.org/abs/2010.09686).
-It weights each run using only the runs before it, so the range stays valid as runs come in, and it narrows faster when the outcomes vary little, as they do for a pass rate near 0% or 100%.
-A comparison of two arms pairs their runs in order, the first of one with the first of the other, and reads the range of the pairs' differences.

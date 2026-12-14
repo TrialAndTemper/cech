@@ -11,7 +11,7 @@ The check uses a few terms of its own:
 - The *latest final release* is the tag `vX.Y.Z`, with no pre-release suffix such as `-rc.1`, that has the highest version among the tags in your clone of the marketplace repository.
   A plugin is *new* when that release did not have it, and *changed* when a file in its folder under `plugins/` differs from the `main` commit the release was cut from, or a plugin it depends on is new or changed; a change only in its evals does not count.
 - An *arm* is one way a case runs: `with` and `without` the plugin, `latest-release` with the plugin as last released, for a content case of a changed plugin that the latest final release also had, and, for a trigger case, `routed` and `unrouted`, with and without the project's route to the skill.
-- A *bar* is a test over an arm's runs, such as "the `with` arm passes in more than 80% of runs"; [Run results and reports](../reference/evals.md#run-results-and-reports) lists them all.
+- A *bar* is a test over an arm's runs, such as "the `with` arm passes in more than 80% of runs"; [How the release check decides](../reference/evals.md#how-the-release-check-decides) lists them all.
   The unrouted runs, and the runs without the plugin of a content case, are in the report for comparison, but no bar reads them.
 
 ## What to prepare

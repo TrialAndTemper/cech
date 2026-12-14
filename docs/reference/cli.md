@@ -42,7 +42,7 @@ With `--check`, it checks the eval cases and their recordings without running an
 | `--json` with `--check` | Prints one object with `ok`, `cases` (the number of case folders found), `recordings` (the number of recordings read), `findings`, each with a `path` and a `message`, and `errors` |
 | `--json` | Prints one object with `ok`, `commit`, `plugins`, `dry_run`, `plan` (per harness: `harness`, `first_runs`, `most_runs`, `first_minutes`, `most_minutes`), `report` when it wrote one, `bars` (each with `harness`, `plugin`, `case`, `bar`, `result` and `runs`, the run count of each arm the bar reads) and `errors` |
 
-A bar is one of `content passes with the plugin`, `routed skill loads when it should`, `routed skill seldom loads otherwise`, `control does not differ` and `no drop since the latest final release` ([Evals](evals.md#run-results-and-reports) gives their values).
+A bar is one of `content passes with the plugin`, `routed skill loads when it should`, `routed skill seldom loads otherwise`, `control does not differ` and `no drop since the latest final release` ([Evals](evals.md#how-the-release-check-decides) gives their values).
 A result is `pass`, `fail`, or `no result`: for a bar still unclear at the cap or when the budget runs out, for a case whose runs errored too often, or for every bar of a harness that has no result.
 
 #### The release check
