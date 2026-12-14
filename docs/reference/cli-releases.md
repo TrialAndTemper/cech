@@ -49,6 +49,20 @@ A Go upgrade can change them.
 
 `SHA256SUMS` has one line per archive, in name order: the checksum in lower-case hex, two spaces, and the file name, as `sha256sum --check` and `shasum -a 256 --check` read it.
 
+### Notes
+
+git-cliff writes the notes with the settings in `.github/cliff.toml`, from the commits that change `cli/`:
+
+- for a final release, the commits since the last final release;
+- for a pre-release, the commits since the last release of either kind.
+
+The range counts release tags, not releases, so a tag whose release was deleted still starts it.
+
+Breaking changes come first, then features, fixes, performance changes and reverts, each a commit's summary and short hash; other kinds of commit are left out.
+A release with none says `No changes that users notice.` instead.
+The first release, and the first final release, say ``The first release of `cech`.`` in place of the list: before a first release no one relies on the CLI, so its history means nothing to a user ([ADR 24](../adr/0024-what-a-version-change-means.md) item 6).
+The notes of every release end with a link to the install guide at the released commit.
+
 ## Build a release locally
 
 `mise run release:cli` runs the release program in `cli/internal/release`:
@@ -63,6 +77,8 @@ It runs the binary for the machine it builds on, and exits 1 unless `cech versio
 With `--expect FILE`, it exits 1 unless its `SHA256SUMS` has the same bytes as that file, and names the lines that differ.
 A relative `--out` or `--expect` is read from the repository root.
 On a machine that is none of the six targets, `build` exits 1, since it cannot run the binary.
-`plan` prints what a release checks, and takes `--version` and `--commit`.
-`--main` names the branch or commit that the commit must be on, and the newest commit of; it is `origin/main` by default.
+`plan` prints what a release checks, and `notes` prints the release notes; both take `--version` and `--commit`.
+`--main` names the branch or commit that the commit must be on, and for `plan` the newest commit of; it is `origin/main` by default.
+`notes` adds the link to the install guide only with `--repo`, the repository's web address.
+`notes` does not need the commit to be the newest of the main branch, which may have moved on since `plan` ran.
 Each exits 0 on success, 1 when it refuses or fails, and 2 on a usage error; through `mise run release:cli`, which uses `go run`, every failure exits 1.

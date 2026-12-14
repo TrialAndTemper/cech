@@ -47,7 +47,7 @@ func (e *exitError) Error() string {
 
 // execRun runs c as a real process.
 func execRun(ctx context.Context, c command) ([]byte, error) {
-	// The program runs only git, go, go-licenses and the cech
+	// The program runs only git, go, go-licenses, git-cliff and the cech
 	// it has just built, with arguments it builds itself.
 	cmd := exec.CommandContext(ctx, c.name, c.args...) //nolint:gosec // see above
 	cmd.Dir = c.dir

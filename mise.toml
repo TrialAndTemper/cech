@@ -19,6 +19,8 @@ actionlint = "1.7.12"
 # archive's sha256 there for each platform.
 bats = { version = "1.14.0", os = ["linux", "macos"] }
 betterleaks = "1.10.1"
+# Writes the release notes from the commit messages (ADR 26).
+git-cliff = "2.14.2"
 go = "1.27.5"
 # mise builds the Go tools from source with the pinned go, which checks
 # the module against the Go checksum database; mise.lock records the
@@ -163,11 +165,11 @@ description = "Known vulnerabilities in the CLI and the Go it is built with"
 run = "scripts/check-go vuln"
 
 # The CLI's release program (ADR 26), which a maintainer runs: mise run
-# release:cli -- plan or build, each with -h for its options. It
+# release:cli -- plan, notes or build, each with -h for its options. It
 # is not a gate, so check leaves it out. Like the Go gates, it runs only
 # the Go that mise pins and reads no go.work.
 [tasks."release:cli"]
-description = "Check or build a release of the cech CLI"
+description = "Check, write the notes of, or build a release of the cech CLI"
 env = { GOTOOLCHAIN = "local", GOWORK = "off" }
 run = "go -C cli run ./internal/release"
 

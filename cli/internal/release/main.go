@@ -4,12 +4,16 @@
 // maintainer can run it the same way.
 //
 //	release plan  --version V --commit C [--main REF]
+//	release notes --version V --commit C [--main REF] [--repo URL]
 //	release build --version V [--out DIR] [--expect FILE]
 //
 // plan checks that C is on the main branch and holds the newest
 // earlier CLI release, that V is above every earlier CLI release, and,
 // unless V's tag already points to C, that C is the newest commit of
 // the main branch; it prints NAME=value lines for the workflow.
+//
+// notes prints the release notes. It runs after plan, when the main
+// branch may have moved on, so it does not need C to be the newest.
 //
 // build writes to DIR, relative to the repository root, the archives
 // and SHA256SUMS of the commit checked out there, and with --expect
@@ -40,6 +44,7 @@ type program struct {
 
 const usage = `usage:
   release plan  --version V --commit C [--main REF]
+  release notes --version V --commit C [--main REF] [--repo URL]
   release build --version V [--out DIR] [--expect FILE]
 `
 
@@ -81,11 +86,14 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer, run 
 	// printed twice; only -h prints the flags.
 	fs.SetOutput(io.Discard)
 	versionArg := fs.String("version", "", "the version to release, X.Y.Z or X.Y.Z-rc.N")
-	var commit, mainRef, out, expect *string
+	var commit, mainRef, repo, out, expect *string
 	switch step {
-	case "plan":
+	case "plan", "notes":
 		commit = fs.String("commit", "", "the commit to release, which plan needs to be the newest of the main branch")
 		mainRef = fs.String("main", "refs/remotes/origin/main", "the branch or commit that the commit must be on, and for plan the newest commit of")
+		if step == "notes" {
+			repo = fs.String("repo", "", "the repository's web address, for the link to the install guide")
+		}
 	case "build":
 		out = fs.String("out", "dist", "the folder for the archives, relative to the repository root")
 		expect = fs.String("expect", "", "the SHA256SUMS of another build, which this one must match")
@@ -127,6 +135,9 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer, run 
 		if err != nil {
 			return err
 		}
-		return pl.write(p)
+		if step == "plan" {
+			return pl.write(p)
+		}
+		return p.notes(ctx, pl, *repo)
 	}
 }

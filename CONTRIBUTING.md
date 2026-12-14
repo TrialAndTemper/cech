@@ -86,7 +86,7 @@ A skipped test of a gate script leaves a way for that gate to pass when it shoul
 ### The CLI's Go gates
 
 The `cech` CLI is a Go module in `cli/` ([ADR 15](docs/adr/0015-the-cech-cli.md)).
-mise installs the pinned Go, golangci-lint, go-licenses and govulncheck, and `scripts/check-go` runs them in `cli/` with the pinned Go only:
+mise installs the pinned Go, golangci-lint, go-licenses and govulncheck, and `scripts/check-go` runs them in `cli/` with the pinned Go only; mise also installs git-cliff, which a test of the release program runs:
 
 | Task | Runs |
 | --- | --- |

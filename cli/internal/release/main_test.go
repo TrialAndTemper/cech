@@ -24,6 +24,7 @@ func TestUsage(t *testing.T) {
 		{"plan", "--version", "0.1.0"},
 		{"build"},
 		{"build", "--version", "0.1.0", "extra"},
+		{"notes", "--version", "0.1.0", "--commit", "HEAD", "--out", "x"},
 	} {
 		var out, errOut bytes.Buffer
 		if code := runMain(t.Context(), args, &out, &errOut, failRun(t)); code != 2 || strings.Count(errOut.String(), "usage:") != 1 {

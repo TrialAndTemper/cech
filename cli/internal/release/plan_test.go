@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -181,6 +182,25 @@ func TestPlanRefusesAMainWithoutTheNewestRelease(t *testing.T) {
 	}
 }
 
+// Criterion 16: notes runs after plan, when main may have moved on,
+// so it does not need the newest commit of main.
+func TestNotesAfterMainMoved(t *testing.T) {
+	dir, commits := planRepo(t)
+	t.Chdir(dir)
+	run := func(ctx context.Context, c command) ([]byte, error) {
+		if c.name == "git-cliff" {
+			return []byte("### Features\n\n- A change\n"), nil
+		}
+		return execRun(ctx, c)
+	}
+	var out, errOut bytes.Buffer
+	if code := runMain(t.Context(), []string{"notes", "--version", "0.2.0", "--commit", commits["rc"]}, &out, &errOut, run); code != 0 || !strings.Contains(out.String(), "- A change") {
+		t.Errorf("exit %d, stdout %q, stderr %q; want exit 0 and the notes", code, out.String(), errOut.String())
+	}
+}
+
+// Criterion 14: a later release does not keep a release whose tag
+// exists from being finished.
 func TestPlanFinishesAfterALaterRelease(t *testing.T) {
 	dir, commits := planRepo(t)
 	fixtureGit(t, dir, "tag", "cli/v0.2.0", commits["later"])
