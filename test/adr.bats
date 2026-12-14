@@ -206,6 +206,58 @@ run_adr() {
   assert_output_has "0002-planted.md: 805 words of prose"
 }
 
+# Guards a closing fence followed by a tab: CommonMark lets spaces or
+# tabs follow a closer, so it closes the fence. A closer that took only
+# spaces would leave the fence open and hide the prose after it, which
+# the gate would then not count.
+@test "a closing fence followed by a tab closes the fence" {
+  local prose
+  prose=$(words 800)
+  plant_adr '~~~~' 'code' "$(printf '~~~~\t')" "${prose}"
+  run_adr
+  assert_status 1
+  assert_output_has "0002-planted.md: 800 words of prose"
+}
+
+# Guards a tab that indents a fence inside a list item: the tab counts
+# as indent, so the line opens a fence. An indent that stopped at a tab
+# would read the line as prose and count the code after it.
+@test "a tab-indented fence inside a list item opens a fence" {
+  local prose
+  prose=$(words 800)
+  # shellcheck disable=SC2016 # the backticks are the fixture
+  plant_adr '- x' '' "$(printf '\t```')" 'c c c' '```' "${prose}"
+  run_adr
+  assert_status 1
+  assert_output_has "0002-planted.md: 802 words of prose"
+}
+
+# Guards the indent limit of a closing fence: a closer may sit up to
+# three columns into its list item, so five spaces in an item whose text
+# starts at column two still close the fence. A limit of four columns
+# from the line start would leave the fence open and hide the bad
+# reference after it.
+@test "a closing fence indented into its list item still closes" {
+  # shellcheck disable=SC2016 # the backticks are the fixture
+  plant_linked '- x' '' '  ```' '  code' '     ```' '' 'See ./0003-third.md here.'
+  run_adr
+  assert_status 1
+  assert_output_has '"0003-third.md": write a link'
+}
+
+# Guards the content column of a list item after a gap of four columns:
+# the text starts at column five, so a fence indented four columns is
+# left of it and outside the item, where it is code. A content column one
+# less would put that line inside the item, open a fence there and hide
+# the bad reference after it.
+@test "a line left of the text of a gap-of-four item leaves the item" {
+  # shellcheck disable=SC2016 # the backticks are the fixture
+  plant_linked '-    code' '' '    ```' '' 'See ./0003-third.md here.'
+  run_adr
+  assert_status 1
+  assert_output_has '"0003-third.md": write a link'
+}
+
 # Guards a file list mangled between git ls-files and the read loop,
 # such as git quoting a non-ASCII name or the shell splitting one at a
 # space: the skip for a file deleted but not staged would then pass

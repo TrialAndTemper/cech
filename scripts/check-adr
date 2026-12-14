@@ -19,15 +19,15 @@
 # between spaces or tabs, so table pipes and list markers count too.
 # Fences follow CommonMark as far as a line-by-line reading can.
 # Indents are counted in columns, a tab moving to the next multiple of
-# 4, and inside a list item from the item's content column, one
-# column after the marker when five or more blank columns follow it.
-# - A fence opens on a line whose first non-blank text is three or more
-#   backticks or tildes, indented less than four, so a fence inside a
-#   list item counts as code. A backtick run with a backtick after it
-#   opens none.
+# 4, and inside a list item from the item's content column, one column
+# after the marker when five or more columns of spaces or tabs follow it.
+# - A fence opens on a line where the first text that is not a space or
+#   tab is three or more backticks or tildes, indented less than four,
+#   so a fence inside a list item counts as code. A backtick run with a
+#   backtick after it opens none.
 # - It closes on a line of the same character, at least as long, with
-#   nothing but blanks after it and indented less than four columns
-#   into its container: the list item's text, or column 0.
+#   nothing but spaces or tabs after it and indented less than four
+#   columns into its container: the list item's text, or column 0.
 # - A fence that never closes is a finding, since it would hide the rest
 #   of the file; one left open inside a list item is reported too,
 #   though CommonMark closes it with the item.
