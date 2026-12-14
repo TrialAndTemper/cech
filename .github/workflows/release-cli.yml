@@ -1,0 +1,265 @@
+# Checks and builds a release of the cech CLI (ADR 29). A maintainer
+# starts it on main with a version and a commit of main. It checks
+# both, runs the gates and the vulnerability check on the commit, and
+# builds the archives and the notes on Linux and the archives again on
+# Windows, which must give the same bytes. It writes nothing to the
+# repository. docs/reference/cli-releases.md lists its jobs.
+name: release cli
+# The inputs and who started the run, so a maintainer can tell runs
+# apart; run-name is not run as shell.
+run-name: release cli ${{ inputs.version }} at ${{ inputs.commit }} by ${{ github.triggering_actor }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, X.Y.Z or X.Y.Z-rc.N, without the v
+        required: true
+        type: string
+      commit:
+        description: The newest commit of main, or the tag's commit for a version whose tag exists, as its full hash
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One release at a time: a running release is never cancelled, but a
+# newer run replaces one that waits to start.
+concurrency:
+  group: release-cli
+  cancel-in-progress: false
+
+env:
+  # Install only the versions and checksums in mise.lock.
+  MISE_LOCKED: "1"
+
+jobs:
+  # Checks the inputs before anything runs on the commit: the version's
+  # form, that it is above every earlier CLI release, and that the
+  # commit holds the newest release and, unless the version's tag
+  # already points to it, is main's newest. Its outputs carry the
+  # checked values to the other jobs, which never read the inputs
+  # themselves, and its summary shows them.
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      commit: ${{ steps.plan.outputs.commit }}
+      exists: ${{ steps.plan.outputs.exists }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      tags: ${{ steps.plan.outputs.tags }}
+    steps:
+      # Another branch's copy of this file could differ. A full hash, so the run's title names the commit, not free
+      # text that git would also read as one.
+      - name: require main and a commit hash
+        env:
+          REF: ${{ github.ref }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          if [[ ${REF} != refs/heads/main ]]; then
+            echo "::error::start the release on main, not ${REF}"
+            exit 1
+          fi
+          if [[ ! ${COMMIT} =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::give the commit as its full hash, as git rev-parse prints it"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every tag and main's history, to compare versions and find
+          # the commit.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        with:
+          version: 2026.10.3
+          cache: false
+
+      # plan checks the commit against main as fetched now, so a new
+      # run refuses a commit that is no longer the newest; a re-run of
+      # failed jobs keeps the first attempt's plan. A new release also
+      # needs the commit's own workflow.
+      - name: plan
+        id: plan
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: |
+          mise run release:cli -- plan --version "${VERSION}" --commit "${COMMIT}" > "${RUNNER_TEMP}/plan"
+          if grep -qx 'exists=false' "${RUNNER_TEMP}/plan" && [[ ${COMMIT} != "${GITHUB_SHA}" ]]; then
+            echo "::error::this run has the workflow of ${GITHUB_SHA}, not of the commit; start a new run with main's newest commit"
+            exit 1
+          fi
+          cat "${RUNNER_TEMP}/plan" >> "${GITHUB_OUTPUT}"
+          {
+            echo '### Plan'
+            echo "Started by ${ACTOR}, with the workflow of ${GITHUB_SHA}."
+            echo '```text'
+            cat "${RUNNER_TEMP}/plan"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  # The gates of ci.yml's check job, on the commit. The commits gate is
+  # left out: it checks the messages of a range, which main's own CI
+  # already checked. With CECH_RANGE unset, the term gate checks the
+  # commit's tree, ref names and tag messages.
+  gates:
+    name: gates (${{ matrix.os }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        with:
+          version: 2026.10.3
+          cache: false
+
+      # The token is for lychee, as in ci.yml.
+      - name: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mise run --continue-on-error --output prefix check:os
+
+  # Known vulnerabilities in the commit's modules and Go block a
+  # release, though not a merge, since users keep a release they
+  # installed (ADR 29).
+  vuln:
+    name: vuln
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+
+      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        with:
+          version: 2026.10.3
+          cache: false
+
+      - name: vuln
+        run: mise run vuln
+
+  # Builds every archive and writes the notes on Linux, before anything
+  # is tagged, in a job that can write nothing. The rebuild job builds
+  # the archives again and must get the same SHA256SUMS, so no archive
+  # passes between jobs.
+  build:
+    name: build
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      sums: ${{ steps.build.outputs.sums }}
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          # Every tag and main's history, for the notes' range.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        with:
+          version: 2026.10.3
+          cache: false
+
+      - name: build
+        id: build
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          mise run release:cli -- build --version "${VERSION}" --out "${RUNNER_TEMP}/dist"
+          {
+            echo "sums<<CECH_EOF"
+            cat "${RUNNER_TEMP}/dist/SHA256SUMS"
+            echo "CECH_EOF"
+          } >> "${GITHUB_OUTPUT}"
+          {
+            echo '### SHA256SUMS'
+            echo '```text'
+            cat "${RUNNER_TEMP}/dist/SHA256SUMS"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      # The notes come from commit messages, so their end marker is
+      # random rather than a word a message could hold.
+      - name: notes
+        id: notes
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          mise run release:cli -- notes --version "${VERSION}" --commit "${COMMIT}" --repo "${REPO_URL}" > "${RUNNER_TEMP}/notes.md"
+          eof="CECH_EOF_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "notes<<${eof}"
+            cat "${RUNNER_TEMP}/notes.md"
+            echo "${eof}"
+          } >> "${GITHUB_OUTPUT}"
+          {
+            echo '### Notes'
+            cat "${RUNNER_TEMP}/notes.md"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  # Builds again on Windows, the system most likely to differ, and fails
+  # unless the bytes match the Linux build's.
+  rebuild:
+    name: rebuild (windows)
+    needs: [plan, build]
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+
+      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        with:
+          version: 2026.10.3
+          cache: false
+
+      - name: build and compare
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          printf '%s\n' "${SUMS}" > "${RUNNER_TEMP}/SHA256SUMS.linux"
+          mise run release:cli -- build --version "${VERSION}" --out "${RUNNER_TEMP}/dist" --expect "${RUNNER_TEMP}/SHA256SUMS.linux"
