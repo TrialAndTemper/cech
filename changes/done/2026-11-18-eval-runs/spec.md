@@ -4,7 +4,7 @@ Implemented 2026-11-27; not maintained: the code and its tests are current.
 
 `cech eval` runs a marketplace's eval cases with a model, each run in its own container as [ADR 26](../../../docs/adr/0026-eval-runs-in-containers.md) sets, for the release check of [ADR 27](../../../docs/adr/0027-the-release-check.md).
 [research.md](research.md) holds the findings behind these rules, and [the evals brief](../2026-10-29-evals/brief.md) the notes on running each harness.
-The command's flags, refusals and exit statuses are in the section `cech eval` of [the CLI reference](../../../docs/reference/cli.md), and the values the rules name, such as the bars, the threshold, the cap and the budget, in the section Run results and reports of [Evals](../../../docs/reference/evals.md).
+The command's flags, refusals and exit statuses are in the section `cech eval` of [the CLI reference](../../../docs/reference/cli.md), and the values the rules name, such as the bars, the threshold, the cap and the budget, in the sections How the release check decides and Run results and reports of [Evals](../../../docs/reference/evals.md).
 
 ## Acceptance criteria
 
@@ -142,7 +142,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
 32. Each harness behaviour the runner relies on has an entry and a probe in the harness data file ([ADR 9](../../../docs/adr/0009-native-harness-features-first.md) item 3), and the code that relies on it names the entry: at least the telemetry events and fields of criteria 24 and 25, and where each harness reports what it loaded.
     Test: `cli/internal/otlpsink/otlpsink_test.go` `TestCodexCapture`, `TestClaudeCodeCapture`; `cli/internal/harnessdata/harnessdata_test.go` `TestFile`
 33. The CLI holds the values that [Evals](../../../docs/reference/evals.md) lists, the same for every marketplace.
-    Test: by hand on 2026-11-27: `releaseStats` and `releaseBudget` in `cli/internal/app/evalrun.go` and `Defaults` in `cli/internal/evalrun/settings.go` hold the values of the table in [Evals](../../../docs/reference/evals.md), and no flag, variable or file of a marketplace changes them.
+    Test: by hand on 2026-11-27: `releaseStats` and `releaseBudget` in `cli/internal/app/evalrun.go` and `Defaults` in `cli/internal/evalrun/settings.go` hold the values of the bars table and the values table in [Evals](../../../docs/reference/evals.md), and no flag, variable or file of a marketplace changes them.
 
 ## Out of scope
 
