@@ -18,6 +18,9 @@ mise.*.local.toml
 /cli/cech
 /cli/cech.exe
 
+# Release archives that `mise run release:cli -- build` writes.
+/dist/
+
 # lychee keeps link results here (lychee.toml).
 .lycheecache
 # rumdl's cache. rumdl also ignores it with its own .gitignore inside.

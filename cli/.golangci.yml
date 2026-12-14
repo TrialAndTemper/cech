@@ -79,6 +79,10 @@ linters:
       - path: ^cmd/cech/main\.go$
         linters:
           - forbidigo
+      # The release tool's main does the same for runMain.
+      - path: ^internal/release/main\.go$
+        linters:
+          - forbidigo
 
 issues:
   # Report every finding: by default golangci-lint shows only the first

@@ -113,6 +113,7 @@ Change the source, then let `mise run build:fix` rewrite the generated files wit
 
 A new Go dependency says on its line in `cli/go.mod` why it is there ([ADR 16](docs/adr/0016-building-the-cech-cli.md) item 1), and `lint:licenses` checks its licence.
 Upgrade a module only for a fix or a feature the CLI needs.
+A Go upgrade adds the notices file that [CLI releases](docs/reference/cli-releases.md#files) describes: list the standard library and runtime files that `go list -deps` gives for `./cmd/cech` on each release target and that hold others' code or data, such as a copyright that is not The Go Authors' or tables generated from Unicode's data, check with `go tool nm` on a build without `-s -w` which of their functions the binaries hold, and copy each notice from that Go's source.
 Output that scripts rely on ([the CLI reference](docs/reference/cli.md)) has golden files.
 
 `mise run lint:evals`, the eval gate, builds `cech` from the checkout, as `build:check` does, and runs `cech eval --check` on the eval folders in `evals/` ([ADR 25](docs/adr/0025-evals.md) item 5).
