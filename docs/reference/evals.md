@@ -141,7 +141,7 @@ It then has these sections for each harness:
 - Why runs errored: each reason and how many runs it holds;
 - Cases without a result: those whose runs errored too often.
 
-A range is the span of pass rates, or of differences between two arms, that the runs allow at the false-alarm rate.
+A range is the span of pass rates, or of differences between two arms, that the runs allow at the false-alarm rate ([how the release check decides](#how-the-release-check-decides)).
 It gives no path from the machine it ran on.
 
 The CLI holds these values for every marketplace:
@@ -161,4 +161,19 @@ The CLI holds these values for every marketplace:
 | Budget | 10,000 runs per harness per release |
 | Median run time | 10 s on Claude Code and 20 s on Codex, for the estimates of `--dry-run` |
 
-A drop near the threshold usually ends with no result; a person then decides whether to release ([ADR 27](../adr/0027-the-release-check.md) item 5).
+## How the release check decides
+
+A model's runs vary, so one run proves little, and a fixed number of runs would be too few for some cases and more than others need ([ADR 27](../adr/0027-the-release-check.md) item 4).
+The check instead adds runs to a case until its result is clear.
+
+The check works in rounds.
+Each arm starts with five runs, and in each later round the arms of every unclear bar get five more.
+After each round, every bar reads its range: the pass rates, or differences between two arms, that are still consistent with the runs so far.
+A bar passes when its whole range is on the passing side of its limit, and fails when its whole range is on the other side; a bar still unclear at the cap, or when the budget runs out, has no result.
+For example, against the content bar of 80%, a case that passes every run clears it after about 40 runs, one that fails one run in 20 after about 60, and one that passes 3 runs in 5 fails after about 75.
+A case whose pass rate is close to its bar's limit, or a drop close to the threshold, takes the most runs and often ends with no result; a person then decides whether to release ([ADR 27](../adr/0027-the-release-check.md) item 5).
+
+An ordinary confidence interval holds only when it is read once, after a number of runs fixed in advance; reading it after every five runs and stopping once it looks clear raises false alarms well above 1 in 20.
+The range is therefore a confidence sequence, which holds at the false-alarm rate however often it is read: the predictable plug-in empirical-Bernstein confidence sequence of [Waudby-Smith and Ramdas](https://arxiv.org/abs/2010.09686).
+It weights each run using only the runs before it, so the range stays valid as runs come in, and it narrows faster when the outcomes vary little, as they do for a pass rate near 0% or 100%.
+A comparison of two arms pairs their runs in order, the first of one with the first of the other, and reads the range of the pairs' differences.
