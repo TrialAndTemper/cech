@@ -82,7 +82,8 @@ func LatestFinal(ctx context.Context, dir string) (*Release, error) {
 		return nil, err
 	}
 	if r.Base, err = revParse(ctx, dir, r.Commit+"^1"); err != nil {
-		return nil, fmt.Errorf("%s: the release commit has no parent on main (ADR 14 item 1): %w", latest, err)
+		// A release commit's first parent is on main (ADR 14 item 1).
+		return nil, fmt.Errorf("%s: the release commit has no parent on main: %w", latest, err)
 	}
 	return r, nil
 }
