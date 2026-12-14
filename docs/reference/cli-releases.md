@@ -8,6 +8,13 @@ A CLI release is tagged `cli/vX.Y.Z`, or `cli/vX.Y.Z-rc.N` for a pre-release, on
 `X`, `Y`, `Z` and `N` are decimal with no leading zeros, and `N` starts at 1.
 Versions are ordered as SemVer orders them: `0.2.0-rc.1` is below `0.2.0-rc.2`, which is below `0.2.0`, which is below `0.10.0`.
 
+Each version is above every earlier CLI release, pre-releases included, so an older line gets no patch release.
+Its commit holds the commit of the newest earlier CLI release, so a release never leaves out what an earlier one shipped.
+The catalogue's tags `vX.Y.Z` are a separate series and play no part.
+
+The tag points at the commit itself, as a lightweight tag.
+Go reads the module's version from it, so for major versions 0 and 1, `go install github.com/TrialAndTemper/cech/cli/cmd/cech@vX.Y.Z` also installs the release, for anyone with Go; from 2.0.0 on, Go needs a module path ending in `/v2`, which the module does not have.
+
 ## The release
 
 The release is titled `cech X.Y.Z`, and a version with `-rc.N` is marked as a pre-release.
@@ -56,4 +63,6 @@ It runs the binary for the machine it builds on, and exits 1 unless `cech versio
 With `--expect FILE`, it exits 1 unless its `SHA256SUMS` has the same bytes as that file, and names the lines that differ.
 A relative `--out` or `--expect` is read from the repository root.
 On a machine that is none of the six targets, `build` exits 1, since it cannot run the binary.
-It exits 0 on success, 1 when it refuses or fails, and 2 on a usage error; through `mise run release:cli`, which uses `go run`, every failure exits 1.
+`plan` prints what a release checks, and takes `--version` and `--commit`.
+`--main` names the branch or commit that the commit must be on, and the newest commit of; it is `origin/main` by default.
+Each exits 0 on success, 1 when it refuses or fails, and 2 on a usage error; through `mise run release:cli`, which uses `go run`, every failure exits 1.

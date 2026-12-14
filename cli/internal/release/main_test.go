@@ -9,7 +9,7 @@ import (
 )
 
 func TestHelp(t *testing.T) {
-	for _, args := range [][]string{{"-h"}, {"help"}, {"build", "-h"}} {
+	for _, args := range [][]string{{"-h"}, {"help"}, {"plan", "-h"}} {
 		var out, errOut bytes.Buffer
 		if code := runMain(t.Context(), args, &out, &errOut, failRun(t)); code != 0 || strings.Count(errOut.String(), "usage:") != 1 {
 			t.Errorf("%q: exit %d, stderr %q; want exit 0 with the usage once", args, code, errOut.String())
@@ -21,6 +21,7 @@ func TestUsage(t *testing.T) {
 	for _, args := range [][]string{
 		nil,
 		{"publish"},
+		{"plan", "--version", "0.1.0"},
 		{"build"},
 		{"build", "--version", "0.1.0", "extra"},
 	} {

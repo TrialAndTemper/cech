@@ -63,3 +63,12 @@ func execRun(ctx context.Context, c command) ([]byte, error) {
 	}
 	return out, nil
 }
+
+// exitCode returns the exit status of a program that ran, or -1 when
+// err is not an exitError.
+func exitCode(err error) int {
+	if exit, ok := errors.AsType[*exitError](err); ok {
+		return exit.code
+	}
+	return -1
+}
