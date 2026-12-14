@@ -42,6 +42,7 @@ The check uses a few terms of its own:
 
   Then go back to your marketplace's root.
 - **One credential for each harness:** for Claude Code, `ANTHROPIC_API_KEY` or a `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`; for Codex, `CODEX_API_KEY` or your ChatGPT login from `codex login`.
+  A ChatGPT login must stay valid for at least another day; if `cech eval` says it expires too soon, run `codex login` again.
   [The release check](../reference/cli.md#the-release-check) says where it looks for each, such as the system keyring.
   Every run spends that key's credit or that subscription's quota.
 

@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TrialAndTemper/cech/cli/internal/evalchange"
 	"github.com/TrialAndTemper/cech/cli/internal/evalrun"
@@ -529,5 +530,17 @@ func TestNoResult(t *testing.T) {
 		if b.Verdict != evalstats.NoResult {
 			t.Errorf("%s: %v; want no result", b.Kind, b.Verdict)
 		}
+	}
+}
+
+// TestLoginNeed checks how long a ChatGPT login must stay valid: a day
+// for a short check, and the longest time the plan estimates for a longer one
+// (criterion 21).
+func TestLoginNeed(t *testing.T) {
+	if got := loginNeed(planEntry{MostMinutes: 30}); got != 24*time.Hour {
+		t.Errorf("a 30-minute check needs %v; want a day", got)
+	}
+	if got := loginNeed(planEntry{MostMinutes: 3000}); got != 50*time.Hour {
+		t.Errorf("a 3,000-minute check needs %v; want 50 h", got)
 	}
 }

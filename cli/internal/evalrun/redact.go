@@ -122,9 +122,9 @@ func (c Credential) redactor(home string) (Redactor, error) {
 	return NewRedactor(secrets...), err
 }
 
-// maxRunLogin is the largest Codex login cech eval reads from a run's
-// home: a login is a few kilobytes.
-const maxRunLogin = 64 << 10
+// maxLogin is the largest Codex login cech eval reads, the user's or
+// one from a run's home: a login is a few kilobytes.
+const maxLogin = 64 << 10
 
 // runLogin is the Codex login a run left in its home, or nil when there
 // is none, as readLogin reads it.
@@ -135,7 +135,7 @@ func runLogin(home string) ([]byte, error) {
 // readLogin is the Codex login at name in dir, a folder a container
 // wrote, or nil when there is none. The container could replace it with
 // anything, so it is read only within dir, and only as a regular file of
-// at most maxRunLogin bytes: a link out of dir, a FIFO or a device would
+// at most maxLogin bytes: a link out of dir, a FIFO or a device would
 // have cech eval read another file, wait or read forever.
 func readLogin(dir, name string) ([]byte, error) {
 	root, err := os.OpenRoot(dir)
@@ -151,17 +151,17 @@ func readLogin(dir, name string) ([]byte, error) {
 		return nil, fmt.Errorf("reading the run's Codex login: %w", err)
 	case !info.Mode().IsRegular():
 		return nil, errors.New("the Codex login is something other than a regular file")
-	case info.Size() > maxRunLogin:
-		return nil, fmt.Errorf("the Codex login is %d bytes, over the limit of %d", info.Size(), maxRunLogin)
+	case info.Size() > maxLogin:
+		return nil, fmt.Errorf("the Codex login is %d bytes, over the limit of %d", info.Size(), maxLogin)
 	}
 	f, err := root.Open(name)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	src, err := io.ReadAll(io.LimitReader(f, maxRunLogin+1))
-	if err == nil && len(src) > maxRunLogin {
-		err = fmt.Errorf("the Codex login is over the limit of %d bytes", maxRunLogin)
+	src, err := io.ReadAll(io.LimitReader(f, maxLogin+1))
+	if err == nil && len(src) > maxLogin {
+		err = fmt.Errorf("the Codex login is over the limit of %d bytes", maxLogin)
 	}
 	return src, err
 }

@@ -78,27 +78,27 @@ For each variable in the table, in order, `cech eval` looks in the environment a
 | Harness | Credential, first found wins |
 | --- | --- |
 | Claude Code | `ANTHROPIC_API_KEY`; else `CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token` |
-| Codex | `CODEX_API_KEY`; else the ChatGPT login `auth.json` in `CODEX_HOME`, or `~/.codex`, never in the keyring; before the first run, `cech eval` runs `codex login status` on a copy, which is meant to refresh it, and puts the copy back if Codex changed it |
+| Codex | `CODEX_API_KEY`; else the ChatGPT login `auth.json` in `CODEX_HOME`, or `~/.codex`, never in the keyring, so Codex must keep its login in its default file store; before the first run, `cech eval` checks that the login's access token stays valid for the longer of a day and the longest time the plan estimates for Codex, and before each run that it lasts the run; it never writes the login, and refuses an `auth.json` that holds an API key, with advice to set `CODEX_API_KEY` to the key instead |
 
 The keyring is the Secret Service on Linux, the Keychain on macOS and the Credential Manager on Windows; on Linux, `secret-tool store --label="cech: CLAUDE_CODE_OAUTH_TOKEN" service cech username CLAUDE_CODE_OAUTH_TOKEN` stores the token.
 An API key or token is passed to a container as an environment variable, never on a command line or in a file of the run; a ChatGPT login is copied into the run's home as `auth.json`.
-After the run, `cech eval` reads that copy back, to remove from the results what Codex refreshed in it, but only as a regular file of at most 64 KiB in the run's home; it reads the copy `codex login status` refreshed the same way.
+After the run, `cech eval` reads that copy back, to remove from the results what Codex may have refreshed in it, but only as a regular file of at most 64 KiB in the run's home.
 
 It writes each run's results under `evals/results/<commit>/` and the report to `evals/reports/<commit>.md` ([Evals](evals.md#run-results-and-reports)).
 A finished run with the same key is reused, not run again ([Evals](evals.md#run-results-and-reports)), so a check that stopped goes on where it stopped.
 Only one `cech eval` at a time may run on a commit's results; another exits 3.
 A `cech` built with no version keys its runs by the hash of its own binary ([Evals](evals.md#run-results-and-reports)), and exits 3 if it cannot read it.
 
-A harness has no result when it has no credential, when installing Claude Code, refreshing the Codex login, starting its proxy or reading its version fails, when not one of its runs gives a result, or when the runner itself cannot work, such as a run folder it cannot write or a run that left its Codex login as anything but a regular file of at most 64 KiB in its home.
+A harness has no result when it has no credential, when its ChatGPT login expires too soon or has an expiry `cech eval` cannot read, when installing Claude Code, starting its proxy or reading its version fails, when not one of its runs gives a result, or when the runner itself cannot work, such as a run folder it cannot write or a run that left its Codex login as anything but a regular file of at most 64 KiB in its home.
 
 `cech eval` exits with:
 
 | Status | When |
 | --- | --- |
 | 0 | Every bar passed, no plugin changed, or a `--dry-run` |
-| 1 | A bar failed or has no result, a refusal, a harness with no credential, a runner that cannot work, or an interrupt |
+| 1 | A bar failed or has no result, a refusal, a harness with no credential or a ChatGPT login that expires too soon or has an expiry `cech eval` cannot read, a runner that cannot work, or an interrupt |
 | 2 | A wrong command line, such as `--plugin` naming no plugin of the marketplace |
-| 3 | A harness with no result because installing Claude Code, refreshing the Codex login, starting its proxy or reading its version failed, or not one of its runs gave a result, while every other harness passed; or no engine, no image, an image it cannot pull, no git checkout, a denied read, a `cech` binary it cannot read, a shallow clone, a results folder or report file it cannot create, or another `cech eval` on the same commit |
+| 3 | A harness with no result because installing Claude Code, starting its proxy or reading its version failed, or not one of its runs gave a result, while every other harness passed; or no engine, no image, an image it cannot pull, no git checkout, a denied read, a `cech` binary it cannot read, a shallow clone, a results folder or report file it cannot create, or another `cech eval` on the same commit |
 
 When both 1 and 3 apply, it exits 1.
 

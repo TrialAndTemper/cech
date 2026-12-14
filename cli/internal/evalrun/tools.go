@@ -1,7 +1,6 @@
 package evalrun
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -85,73 +84,6 @@ func waitLock(ctx context.Context, path string) (func(), error) {
 		case <-time.After(time.Second):
 		}
 	}
-}
-
-// RefreshCodexLogin lets Codex refresh the ChatGPT login at login, so
-// each run then gets a fresh copy (criterion 21). It copies the login
-// into a folder of scratch, runs codex login status there in a
-// container, and puts the file back in place of the login by a rename,
-// so the container never sees the user's Codex home, and no label of
-// that home changes. That this refreshes a login old enough to need it
-// is not yet checked; once it is, the check belongs in the harness data
-// file.
-func RefreshCodexLogin(ctx context.Context, e *Engine, s Settings, login, scratch string) error {
-	if filepath.Base(login) != "auth.json" {
-		return errors.New("the Codex login is not an auth.json")
-	}
-	// The rename below replaces the file the login names, not a link to
-	// it.
-	if target, lerr := filepath.EvalSymlinks(login); lerr == nil {
-		login = target
-	}
-	src, err := os.ReadFile(login) // #nosec G304 -- the user's own Codex login
-	if err != nil {
-		return err
-	}
-	home, err := os.MkdirTemp(scratch, "codex-login-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = RemoveAll(home) }()
-	if werr := os.WriteFile(filepath.Join(home, "auth.json"), src, 0o600); werr != nil { // #nosec G703 -- a file of a new temporary folder
-		return werr
-	}
-	id, err := randomID()
-	if err != nil {
-		return err
-	}
-	if _, serr := e.Start(ctx, nil, id, "cech-eval-"+id+"-login", "--env", "CODEX_HOME=/cech/codex-home",
-		e.mount(home, "/cech/codex-home", false), s.Image, "codex", "login", "status"); serr != nil {
-		// Its error holds the end of the container's stderr, so the
-		// login's strings come out of it, the old and any refreshed.
-		left, _ := readLogin(home, "auth.json")
-		return NewRedactor(append(loginStrings(src), loginStrings(left)...)...).Error(serr)
-	}
-	out, err := readLogin(home, "auth.json")
-	if err != nil {
-		return err
-	}
-	if out == nil {
-		return errors.New("codex login status left no Codex login")
-	}
-	if bytes.Equal(out, src) {
-		return nil
-	}
-	// A new file beside the login, renamed over it, so a reader never
-	// sees half a login.
-	tmp, err := os.CreateTemp(filepath.Dir(login), ".auth.json-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(out); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), login)
 }
 
 // Version is the harness's version in the image, as its --version

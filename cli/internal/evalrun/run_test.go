@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,10 +23,6 @@ type fakeEngine struct {
 	calls [][]string
 	out   map[string]string // first word of the container's command to its stdout
 	write bool
-	// login, when set, is the login codex login status writes back.
-	login string
-	// loginErr, when set, is the error codex login status ends with.
-	loginErr string
 	// block makes the harness's run wait until its context ends.
 	block bool
 	// large makes the harness's run also create BIG, a sparse file of
@@ -49,17 +46,6 @@ func (f *fakeEngine) exec(ctx context.Context, env []string, _ string, args ...s
 	if f.block && (cmd[0] == "claude" && cmd[1] == "-p" || cmd[0] == "codex" && cmd[1] == "exec") {
 		<-ctx.Done()
 		return nil, nil, ctx.Err()
-	}
-	if f.login != "" && cmd[0] == "codex" && cmd[1] == "login" {
-		for _, a := range args {
-			v, _ := strings.CutPrefix(a, "--volume=")
-			if home, _, ok := strings.Cut(v, ":/cech/codex-home"); ok && home != v {
-				_ = os.WriteFile(filepath.Join(home, "auth.json"), []byte(f.login), 0o600)
-			}
-		}
-	}
-	if f.loginErr != "" && cmd[0] == "codex" && cmd[1] == "login" {
-		return nil, nil, errors.New(f.loginErr)
 	}
 	if f.write && (cmd[0] == "claude" && cmd[1] == "-p" || cmd[0] == "codex" && cmd[1] == "exec") {
 		for _, a := range args {
@@ -252,8 +238,9 @@ func TestExecuteCodexLogin(t *testing.T) {
 	}}
 	b := testBatch(f)
 	project, _ := fixture(t)
-	login := filepath.Join(t.TempDir(), "auth.json")
-	if err := os.WriteFile(login, []byte(`{"tokens":{}}`), 0o600); err != nil {
+	login := codexLogin(t, `{"exp":`+strconv.FormatInt(time.Now().Add(Defaults.Timeout+loginMargin+time.Hour).Unix(), 10)+`}`, 0)
+	want, err := os.ReadFile(login)
+	if err != nil {
 		t.Fatal(err)
 	}
 	scratch := t.TempDir()
@@ -265,7 +252,7 @@ func TestExecuteCodexLogin(t *testing.T) {
 	if err != nil || res.Err != nil {
 		t.Fatalf("Execute: %v, %v", err, res.Err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(scratch, "home", ".codex", "auth.json")); string(got) != `{"tokens":{}}` {
+	if got, _ := os.ReadFile(filepath.Join(scratch, "home", ".codex", "auth.json")); string(got) != string(want) {
 		t.Errorf("auth.json in the run's home = %q", got)
 	}
 	conf, _ := os.ReadFile(filepath.Join(scratch, "home", ".codex", "config.toml"))
@@ -277,6 +264,16 @@ func TestExecuteCodexLogin(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(out, "created.txt")); len(got) != 0 {
 		t.Errorf("created.txt = %q; want none created", got)
+	}
+	// A login that would expire within the run's timeout and the margin
+	// stops the run before it starts.
+	soon := codexLogin(t, `{"exp":`+strconv.FormatInt(time.Now().Add(b.s.Timeout).Unix(), 10)+`}`, 0)
+	_, err = b.Execute(context.Background(), Run{
+		Harness: codex, ID: "r3", Prompt: "x", Project: project,
+		Credential: Credential{Kind: "subscription", LoginFile: soon}, Out: filepath.Join(t.TempDir(), "run"),
+	}, t.TempDir())
+	if le, ok := errors.AsType[*LoginError](err); !ok || le.Advice != signInAgain || !strings.Contains(le.Problem, "before the run could end") {
+		t.Errorf("a login expiring within the run: %v; want the advice to sign in again", err)
 	}
 }
 
@@ -455,75 +452,6 @@ func TestCloseRemovesTheBatch(t *testing.T) {
 	}
 }
 
-// TestRefreshCodexLogin checks that the refresh runs on a copy, never
-// mounting the folder of the user's login, and puts the refreshed login
-// in its place (criterion 21).
-func TestRefreshCodexLogin(t *testing.T) {
-	home := t.TempDir()
-	login := filepath.Join(home, "auth.json")
-	if err := os.WriteFile(login, []byte(`{"old":true}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	f := &fakeEngine{login: `{"new":true}`}
-	e := &Engine{bin: "podman", podman: true, exec: f.exec}
-	s := Defaults
-	s.Image = "img@sha256:x"
-	if err := RefreshCodexLogin(t.Context(), e, s, login, t.TempDir()); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range f.calls {
-		if strings.Contains(strings.Join(c, " "), home) {
-			t.Errorf("a container mounted the login's folder: %v", c)
-		}
-	}
-	got, err := os.ReadFile(login)
-	if err != nil || string(got) != `{"new":true}` {
-		t.Errorf("login = %q, %v; want the refreshed one", got, err)
-	}
-	if entries, _ := os.ReadDir(home); len(entries) != 1 {
-		t.Errorf("the login's folder holds %d files; want the login alone", len(entries))
-	}
-}
-
-// TestRefreshCodexLoginTooLarge checks that a refreshed login over the
-// size cech eval reads is an error, and leaves the login as it was.
-func TestRefreshCodexLoginTooLarge(t *testing.T) {
-	login := filepath.Join(t.TempDir(), "auth.json")
-	if err := os.WriteFile(login, []byte(`{"old":true}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	f := &fakeEngine{login: strings.Repeat("x", maxRunLogin+1)}
-	e := &Engine{bin: "podman", podman: true, exec: f.exec}
-	s := Defaults
-	s.Image = "img@sha256:x"
-	if err := RefreshCodexLogin(t.Context(), e, s, login, t.TempDir()); err == nil || !strings.Contains(err.Error(), "over the limit") {
-		t.Errorf("error %v; want the login refused for its size", err)
-	}
-	if got, _ := os.ReadFile(login); string(got) != `{"old":true}` {
-		t.Errorf("login = %q; want it as it was", got)
-	}
-}
-
-// TestRefreshCodexLoginError checks that the error of codex login status
-// has the login's strings, the old and the refreshed, replaced.
-func TestRefreshCodexLoginError(t *testing.T) {
-	login := filepath.Join(t.TempDir(), "auth.json")
-	if err := os.WriteFile(login, []byte(`{"tokens":{"refresh_token":"old-refresh-secret-token"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	f := &fakeEngine{
-		login:    `{"tokens":{"refresh_token":"new-refresh-secret-token"}}`,
-		loginErr: "exit status 1: refreshing old-refresh-secret-token gave new-refresh-secret-token",
-	}
-	e := &Engine{bin: "podman", podman: true, exec: f.exec}
-	s := Defaults
-	s.Image = "img@sha256:x"
-	err := RefreshCodexLogin(t.Context(), e, s, login, t.TempDir())
-	if err == nil || strings.Contains(err.Error(), "secret-token") || !strings.Contains(err.Error(), CredentialRemoved) {
-		t.Errorf("error %v; want both tokens removed", err)
-	}
-}
-
 // TestImageID checks that runs go by the image's ID: an image the
 // engine holds is inspected, one it does not hold is pulled first, and
 // one it cannot pull is an error (criterion 29).
@@ -658,7 +586,7 @@ func TestExecuteRedactsCredentials(t *testing.T) {
 	const fresh = "at_TEST_FRESH_0123456789abcdef"
 	const oauth = "sk-ant-oat01-TEST-0123456789abcdef"
 	login := filepath.Join(t.TempDir(), "auth.json")
-	if err := os.WriteFile(login, []byte(`{"auth_mode":"chatgpt","tokens":{"refresh_token":"`+refresh+`"}}`), 0o600); err != nil {
+	if err := os.WriteFile(login, []byte(`{"auth_mode":"chatgpt","tokens":{"access_token":"`+lastingToken()+`","refresh_token":"`+refresh+`"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ANTHROPIC_API_KEY", key)
@@ -737,7 +665,7 @@ func TestExecuteRedactsCredentials(t *testing.T) {
 // known (criterion 20).
 func TestExecuteRefusesTheRunsLogin(t *testing.T) {
 	login := filepath.Join(t.TempDir(), "auth.json")
-	if err := os.WriteFile(login, []byte(`{"tokens":{"refresh_token":"rt_TEST_0123456789abcdef"}}`), 0o600); err != nil {
+	if err := os.WriteFile(login, []byte(`{"tokens":{"access_token":"`+lastingToken()+`","refresh_token":"rt_TEST_0123456789abcdef"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	b := testBatch(&fakeEngine{})
@@ -753,7 +681,7 @@ func TestExecuteRefusesTheRunsLogin(t *testing.T) {
 		for _, a := range args {
 			v, _ := strings.CutPrefix(a, "--volume=")
 			if home, _, ok := strings.Cut(v, ":"+ctrHome); ok && home != v {
-				wrote = os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte(strings.Repeat("x", maxRunLogin+1)), 0o600)
+				wrote = os.WriteFile(filepath.Join(home, ".codex", "auth.json"), []byte(strings.Repeat("x", maxLogin+1)), 0o600)
 			}
 		}
 		return []byte(`{"type":"turn.completed"}` + "\n"), nil, nil

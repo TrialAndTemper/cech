@@ -33,8 +33,8 @@ type Credential struct {
 	// from Env in cech eval's own environment; it reaches the engine's
 	// environment only.
 	Value string
-	// LoginFile is a refreshed Codex auth.json, copied into the run's
-	// home; empty otherwise.
+	// LoginFile is the user's Codex auth.json, which CheckCodexLogin
+	// passed, copied into the run's home; empty otherwise.
 	LoginFile string
 }
 
@@ -222,9 +222,13 @@ func (b *Batch) writeHome(home string, r Run) error {
 		return err
 	}
 	if r.Credential.LoginFile != "" {
-		// The login cech eval refreshed, at the path the user's Codex keeps.
-		src, err := os.ReadFile(r.Credential.LoginFile) // #nosec G304 -- the user's own Codex login
+		// The user's login, at the path the user's Codex keeps, while
+		// it lasts the run, however long the check has taken so far.
+		src, err := readUserLogin(r.Credential.LoginFile)
 		if err != nil {
+			return err
+		}
+		if err := loginLasts(src, b.s.Timeout+loginMargin, time.Now(), "the run"); err != nil {
 			return err
 		}
 		if err := root.WriteFile(".codex/auth.json", src, 0o600); err != nil {

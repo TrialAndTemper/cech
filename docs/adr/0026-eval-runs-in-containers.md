@@ -20,7 +20,9 @@ Read on 2026-11-26, with those versions installed:
 
 - `claude setup-token` makes a one-year token for scripts and CI that draws on the user's subscription.
 - Codex's docs allow a ChatGPT login in CI only on trusted private runners, never for public or open-source repositories; an API key is billed per token.
-- Codex refreshes a login older than about 8 days and writes it back, and its docs warn against one login file shared by concurrent jobs.
+- Codex's docs warn against one login file shared by concurrent jobs.
+
+In Codex CLI 0.171.0's source, read on 2026-12-14, a refresh comes near the access token's expiry or after a 401, using up every copy's refresh token.
 
 CECH cannot pay for API keys.
 
@@ -38,7 +40,7 @@ Docker, macOS and Windows were not checked.
    A case's arms run in one batch: on one commit, with the same image, harness, model and `cech` version, whether one `cech eval` command makes the runs or several do.
 3. **One credential per run.**
    `cech eval` hands each run one credential and writes none into the results.
-   It is an API key or a maintainer's own subscription login: a `claude setup-token` token on Claude Code, and on Codex a copy of a ChatGPT login refreshed before the batch.
+   It is an API key or a maintainer's own subscription login: a `claude setup-token` token on Claude Code, and on Codex a copy of a ChatGPT login valid for the whole batch, so no run needs to refresh it.
 4. **The same command everywhere.**
    The same `cech eval` command and image can run on a maintainer's machine or in CI.
    Until CECH has API keys, model runs happen on a maintainer's machine, on that maintainer's logins.
@@ -57,9 +59,9 @@ Docker, macOS and Windows were not checked.
 ## Options considered
 
 - **Runs on the host, in separate folders:** Codex reads outside its workspace, as the runs above showed.
-- **A virtual machine or microVM per run:** a kernel of its own would hold back a skill that exploits a kernel flaw, but CECH would have to support a different VM tool on each platform, where Docker and Podman give one interface (item 4).
-- **Sandcat** (VirtusLab, at commit `405ed10`, read on 2026-11-26): built for one interactive dev-container session, with no release to pin, Docker only, tool versions left unpinned and cache volumes shared across runs.
-- **Anthropic's sandbox-runtime** (0.0.83, read on 2026-11-26): limits a process's files and network without a container, but runs the host's harness versions, and supports Windows only in alpha.
+- **A virtual machine or microVM per run:** a kernel of its own would hold back a skill that exploits a kernel flaw, but CECH would need a different VM tool on each platform, where Docker and Podman give one interface (item 4).
+- **Sandcat** (VirtusLab, at commit `405ed10`, read on 2026-11-26): built for one interactive session, with no release to pin, Docker only, unpinned tools and cache volumes shared across runs.
+- **Anthropic's sandbox-runtime** (0.0.83, read on 2026-11-26): limits a process's files and network without a container, but runs the host's harness versions, with Windows support in alpha.
 - **API keys in CI now:** no money for them.
 - **Claude Code in the published image:** its licence reserves all rights, so CECH may not pass it on.
 - **A maintainer's subscription logins in CI:** Codex's docs rule this out for a public repository, and a Claude Code token is tied to one person's plan.

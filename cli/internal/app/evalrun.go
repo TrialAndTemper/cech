@@ -640,6 +640,14 @@ type harnessCheck struct {
 	cech string
 }
 
+// loginNeed is how long a ChatGPT login must stay valid for a harness's
+// check: the longest time the plan estimates, and at least a day, since
+// the estimate comes from median run times. Each run checks the login
+// again, so a check that runs longer stops before the login expires.
+func loginNeed(p planEntry) time.Duration {
+	return max(24*time.Hour, time.Duration(p.MostMinutes*float64(time.Minute)))
+}
+
 // noResult is a harness report whose every bar has no result, for a
 // harness that could not run (criterion 29).
 func (c harnessCheck) noResult(hr releasecheck.HarnessReport) releasecheck.HarnessReport {
@@ -663,8 +671,11 @@ func (c harnessCheck) run(ctx context.Context) (releasecheck.HarnessReport, erro
 		return c.noResult(hr), merr
 	}
 	if cred.LoginFile != "" {
-		if rerr := evalrun.RefreshCodexLogin(ctx, c.engine, s, cred.LoginFile, c.scratch); rerr != nil {
-			return c.noResult(hr), retryable(fmt.Errorf("codex: checking the ChatGPT login with codex login status failed, so codex has no result: %w", rerr))
+		if lerr := evalrun.CheckCodexLogin(cred.LoginFile, loginNeed(planFor(c.harness, c.cases, s, c.parallel)), time.Now()); lerr != nil {
+			if le, ok := errors.AsType[*evalrun.LoginError](lerr); ok {
+				return c.noResult(hr), fmt.Errorf("codex: %s, so codex has no result; %s", le.Problem, le.Advice)
+			}
+			return c.noResult(hr), retryable(fmt.Errorf("codex: %w, so codex has no result", lerr))
 		}
 	}
 	tools := ""
