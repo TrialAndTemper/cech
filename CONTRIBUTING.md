@@ -105,7 +105,7 @@ mise -C cli exec -- go test ./internal/app -update
 ```
 
 `check` leaves out `vuln`, since a new report in its database can fail a branch that has not changed.
-CI runs `vuln` on pull requests that touch the CLI or its tools, without blocking them, and daily on `main`, where a failure opens an issue.
+CI runs `vuln` on pull requests that touch the CLI or its tools, without blocking them, and daily on `main`, where a failure opens an issue; a CLI release runs it too, and a report blocks the release ([ADR 26](docs/adr/0026-releasing-the-cech-cli.md)).
 
 `mise run build:check`, part of `check`, builds `cech` from the checkout and runs `cech build --check` on the repository ([ADR 18](docs/adr/0018-generated-files.md) item 7).
 It fails when a generated file differs from its sources: `data/marketplace.toml` ([ADR 17](docs/adr/0017-repository-data-and-state.md) item 7), CECH's categories in `cli/internal/marketplace/categories.toml`, the root `LICENSE`, and each plugin's `plugin.json`, `SKILL.md` and reviewer agents.

@@ -15,6 +15,50 @@ The catalogue's tags `vX.Y.Z` are a separate series and play no part.
 The tag points at the commit itself, as a lightweight tag.
 Go reads the module's version from it, so for major versions 0 and 1, `go install github.com/TrialAndTemper/cech/cli/cmd/cech@vX.Y.Z` also installs the release, for anyone with Go; from 2.0.0 on, Go needs a module path ending in `/v2`, which the module does not have.
 
+## The release workflow
+
+`.github/workflows/release-cli.yml` checks and builds a release; it writes nothing to the repository.
+A maintainer starts it on `main` with two inputs; started on another branch or tag, it fails at once.
+
+| Input | Value |
+| --- | --- |
+| `version` | `X.Y.Z` or `X.Y.Z-rc.N`, without the `v` |
+| `commit` | The newest commit of `main`, or for a version whose tag exists the tag's commit, by its full hash, as `git rev-parse` prints it |
+
+Its jobs:
+
+1. **plan** stops the run if:
+   - the version has another form, is not above every earlier CLI release, or names a release whose tag points to another commit;
+   - the commit is not on `main`, is not its newest commit when **plan** runs, or does not hold the newest earlier CLI release;
+   - the version has no tag and the commit is not the one the run started on, since a new release runs that commit's own workflow.
+
+   If the version's tag already points to the commit, **plan** skips the checks that the commit is `main`'s newest and the run's own, and ignores releases above the version, so a run can finish that version after `main` moves on.
+   Its summary on the run's page shows the version, tag and commit it checked, who started the run, and the commit whose workflow the run follows.
+2. After **plan**, three jobs run side by side:
+   - **gates** runs `check:os` on the commit on Linux, macOS and Windows, as CI does, without the commits gate; its licence check covers the modules built for those three runners, Linux and Windows on amd64 and macOS on arm64;
+   - **vuln** runs `mise run vuln` on the commit, for the Linux build, and a known vulnerability fails it;
+   - **build** builds every archive on Linux and writes the notes; its summary shows `SHA256SUMS` and the notes.
+3. **rebuild** builds the archives again on Windows, which must give a byte-identical `SHA256SUMS`.
+
+Any failed check stops the run.
+**plan** runs the release program of `main`'s newest commit; **build** and **rebuild** run the commit's release program and `.github/cliff.toml`.
+Anyone who may write the repository can re-run a run's jobs for 30 days after the run starts.
+Runs wait for each other: a run started while another runs waits for it, and a third cancels the second while it waits.
+
+### The Plan block
+
+The **plan** job's summary names who started the run and the commit whose workflow it runs, then shows one `name=value` line for each of these:
+
+| Line | Meaning |
+| --- | --- |
+| `version` | The version to release |
+| `tag` | Its tag, `cli/vX.Y.Z` |
+| `commit` | The full hash of the commit checked |
+| `previous` | The release tag the notes start from, empty for the first release |
+| `exists` | `true` if the version's tag already exists |
+| `prerelease` | `true` for a version ending in `-rc.N` |
+| `tags` | The other CLI release tags, joined by commas |
+
 ## The release
 
 The release is titled `cech X.Y.Z`, and a version with `-rc.N` is marked as a pre-release.
@@ -56,16 +100,16 @@ git-cliff writes the notes with the settings in `.github/cliff.toml`, from the c
 - for a final release, the commits since the last final release;
 - for a pre-release, the commits since the last release of either kind.
 
-The range counts release tags, not releases, so a tag whose release was deleted still starts it.
+The range counts CLI release tags, not releases, so a tag whose release was deleted still starts it.
 
-Breaking changes come first, then features, fixes, performance changes and reverts, each a commit's summary and short hash; other kinds of commit are left out.
+Breaking changes come first, then features, fixes, performance changes and reverts, each a commit's summary and short hash, and for a breaking change its description; other kinds of commit are left out unless they break something.
 A release with none says `No changes that users notice.` instead.
 The first release, and the first final release, say ``The first release of `cech`.`` in place of the list: before a first release no one relies on the CLI, so its history means nothing to a user ([ADR 24](../adr/0024-what-a-version-change-means.md) item 6).
 The notes of every release end with a link to the install guide at the released commit.
 
 ## Build a release locally
 
-`mise run release:cli` runs the release program in `cli/internal/release`:
+`mise run release:cli` runs the same program as the workflow, in `cli/internal/release`:
 
 ```sh
 mise run release:cli -- build --version 0.1.0
@@ -77,8 +121,10 @@ It runs the binary for the machine it builds on, and exits 1 unless `cech versio
 With `--expect FILE`, it exits 1 unless its `SHA256SUMS` has the same bytes as that file, and names the lines that differ.
 A relative `--out` or `--expect` is read from the repository root.
 On a machine that is none of the six targets, `build` exits 1, since it cannot run the binary.
-`plan` prints what a release checks, and `notes` prints the release notes; both take `--version` and `--commit`.
-`--main` names the branch or commit that the commit must be on, and for `plan` the newest commit of; it is `origin/main` by default.
+`plan` prints what the workflow's **plan** job checks, and `notes` prints the release notes; both take `--version` and `--commit`.
+`plan` prints the lines of [the Plan block](#the-plan-block).
+`--main` names what the commit must be on, and for `plan` what it must be the newest commit of.
+It defaults to `refs/remotes/origin/main`, the full name the workflow uses, so that no tag named `origin/main` stands in for it.
 `notes` adds the link to the install guide only with `--repo`, the repository's web address.
-`notes` does not need the commit to be the newest of the main branch, which may have moved on since `plan` ran.
+`notes` does not need the commit to be the newest of the main branch, which may have moved on since **plan** ran.
 Each exits 0 on success, 1 when it refuses or fails, and 2 on a usage error; through `mise run release:cli`, which uses `go run`, every failure exits 1.
