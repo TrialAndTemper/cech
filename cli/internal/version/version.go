@@ -13,9 +13,17 @@ import (
 // recorded one.
 const Dev = "0.0.0-dev"
 
-// stamped is set by a release build:
+// StampVar is the linker's name for stamped, which a release build
+// sets with -X:
 //
 //	go build -ldflags "-X github.com/TrialAndTemper/cech/cli/internal/version.stamped=1.2.3" ./cmd/cech
+//
+// The linker ignores a name that does not exist, so every build that
+// stamps uses this one copy, and the tests that run a stamped binary
+// catch a rename.
+const StampVar = "github.com/TrialAndTemper/cech/cli/internal/version.stamped"
+
+// stamped is the version a release build sets through StampVar.
 var stamped string
 
 // Info describes the running binary.

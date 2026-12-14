@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/TrialAndTemper/cech/cli/internal/version"
 )
 
 // TestBinary builds cech the way a release stamps it and runs the
@@ -30,7 +32,7 @@ func TestBinary(t *testing.T) {
 	// -buildvcs=false: a build stops when it cannot read the git state,
 	// as in an exported tree, and the stamp gives the version anyway.
 	build := exec.CommandContext(t.Context(), goTool, "build", "-buildvcs=false", "-o", bin,
-		"-ldflags", "-X github.com/TrialAndTemper/cech/cli/internal/version.stamped=9.8.7", ".")
+		"-ldflags", "-X "+version.StampVar+"=9.8.7", ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
