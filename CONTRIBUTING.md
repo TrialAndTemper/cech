@@ -91,7 +91,7 @@ mise installs the pinned Go, golangci-lint, go-licenses and govulncheck, and `sc
 | Task | Runs |
 | --- | --- |
 | `lint:go` | `go vet`, golangci-lint with the linters in `cli/.golangci.yml`, and `go mod tidy -diff` |
-| `lint:licenses` | go-licenses: licences outside the list in `scripts/check-go`, or unidentified, in the CLI command's external dependencies, including transitive imports for the current platform; CI runs it on each platform ([ADR 3](docs/adr/0003-licence-and-contributions.md) item 4) |
+| `lint:licenses` | go-licenses: licences outside the list in `scripts/check-go`, or unidentified, in the CLI command's external dependencies, including transitive imports, on each system a release builds for, whatever the machine ([ADR 3](docs/adr/0003-licence-and-contributions.md) item 4) |
 | `format:check:go` | the diff that gofumpt and goimports would apply; `format:fix:go` applies it |
 | `test:go` | `go test`, with the race detector where the platform has one, cgo is on (it needs a C compiler) and the race runtime builds |
 | `vuln` | govulncheck: known vulnerabilities in the CLI and its Go release; needs the network |

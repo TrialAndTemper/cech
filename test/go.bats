@@ -72,6 +72,20 @@ func Remove() { os.Remove("x") }
   assert_output_has "-require example.com/unused v1.0.0"
 }
 
+# Licences
+
+# Guards a check of the host's dependencies only, which misses a module
+# that only another release target builds in: mousetrap, Apache-2.0, is
+# built in only on Windows. bats does not run on Windows, so the host
+# never has it.
+@test "licenses checks every release target" {
+  sed 's/,Apache-2.0//' "${REPO}/scripts/check-go" > "${BATS_TEST_TMPDIR}/check-go"
+  cp -- "${BATS_TEST_TMPDIR}/check-go" "${REPO}/scripts/check-go"
+  run_go licenses
+  assert_status 1
+  assert_output_has "github.com/inconshreveable/mousetrap"
+}
+
 # Format
 
 # Guards a golangci-lint bump after which fmt --diff exits 0 on a diff.

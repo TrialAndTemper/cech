@@ -528,3 +528,23 @@ func TestGoNoticesForThisGo(t *testing.T) {
 		}
 	}
 }
+
+// The licence gate checks the modules of every release target, so
+// scripts/check-go lists the same targets as targets.
+func TestLicenceCheckTargets(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join("..", "..", "..", "scripts", "check-go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^RELEASE_TARGETS='([^']*)'$`).FindSubmatch(script)
+	if m == nil {
+		t.Fatal("scripts/check-go sets no RELEASE_TARGETS")
+	}
+	var want []string
+	for _, tg := range targets {
+		want = append(want, tg.goos+"/"+tg.goarch)
+	}
+	if got := strings.Fields(string(m[1])); !slices.Equal(got, want) {
+		t.Errorf("scripts/check-go checks licences for %q; want the release targets %q", got, want)
+	}
+}
