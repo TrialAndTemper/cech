@@ -344,38 +344,41 @@ func TestFilter(t *testing.T) {
 	}
 }
 
-// TestStartBatch checks the batch's two containers: the proxy, which
-// reaches outside, keeps its SELinux label, and the forwarder, which
-// alone runs without it, stays on the internal network with no
-// capabilities (criteria 15 and 16).
+// TestStartBatch checks the batch's two containers: both keep their
+// SELinux label, and the forwarder, attached so its exports reach cech
+// eval on its stdout, stays on the internal network with no
+// capabilities and no mount (criteria 15 and 16).
 func TestStartBatch(t *testing.T) {
 	f := &fakeEngine{}
 	e := &Engine{bin: "podman", podman: true, exec: f.exec}
+	fw := newFakeForwarder()
+	e.stream = fw.open
 	s := Defaults
 	s.Image = "img@sha256:x"
-	b, err := StartBatch(t.Context(), e, s, "codex", "/sock", t.TempDir())
+	b, err := StartBatch(t.Context(), e, s, "codex", &recorder{}, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var proxy, otlp string
+	defer b.Close(t.Context())
+	var proxy string
+	otlp := strings.Join(fw.args, " ")
 	for _, c := range f.calls {
-		line := strings.Join(c, " ")
-		switch {
-		case strings.Contains(line, "--name "+b.proxy+" "):
+		if line := strings.Join(c, " "); strings.Contains(line, "--name "+b.proxy+" ") {
 			proxy = line
-		case strings.Contains(line, "--name "+b.otlp+" "):
-			otlp = line
 		}
 	}
-	if proxy == "" || strings.Contains(proxy, "label=disable") || strings.Contains(proxy, "/sock") {
-		t.Errorf("proxy %q; want it labelled and without the socket", proxy)
+	if proxy == "" || strings.Contains(proxy, "label=disable") {
+		t.Errorf("proxy %q; want it labelled", proxy)
+	}
+	if otlp == "" || strings.Contains(otlp, "label=disable") || strings.Contains(otlp, "--volume") || strings.Contains(otlp, "--detach") {
+		t.Errorf("forwarder %q; want it labelled, attached and without a mount", otlp)
 	}
 	for _, want := range []string{"--cap-drop=all", "--read-only", "--security-opt=no-new-privileges", "--label=cech-eval=" + b.id} {
 		if !strings.Contains(proxy, want) {
 			t.Errorf("proxy %q; want %q", proxy, want)
 		}
 	}
-	for _, want := range []string{"--network " + b.internal + " ", "--security-opt=label=disable", "--cap-drop=all", "--read-only", "--volume=/sock:/cech/otlp ", "UNIX-CONNECT:/cech/otlp/otlp.sock"} {
+	for _, want := range []string{"run --rm --interactive ", "--network " + b.internal + " ", "--cap-drop=all", "--read-only", "--label=cech-eval=" + b.id, "node --eval "} {
 		if !strings.Contains(otlp, want) {
 			t.Errorf("forwarder %q; want %q", otlp, want)
 		}

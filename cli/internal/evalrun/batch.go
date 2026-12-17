@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,7 +13,7 @@ import (
 )
 
 // The ports inside a batch's internal network: the proxy's, and the one
-// on which the forwarder takes telemetry to the receiver's socket.
+// on which the forwarder takes telemetry.
 const (
 	proxyPort = 3128
 	otlpPort  = 4318
@@ -20,18 +21,21 @@ const (
 	// on the internal network.
 	proxyHost = "proxy"
 	otlpHost  = "otlp"
-	// ctrOTLP is where the forwarder's container mounts the folder of the
-	// receiver's socket, and OTLPSocket the socket's name in it.
-	ctrOTLP    = "/cech/otlp"
-	OTLPSocket = "otlp.sock"
+	// maxExport is the most bytes of an export body the forwarder sends:
+	// one byte over the receiver's limit, otlpsink.MaxBody, so the
+	// receiver still sees a larger body as too large.
+	maxExport = 8<<20 + 1
 )
 
 // Batch is the network that one harness's runs share in one cech eval:
 // an internal network that reaches nothing and two containers on it,
 // started from the eval image: a proxy that lets through only the
-// harness's hosts, and a forwarder that takes telemetry to the
-// receiver's Unix socket on the host, so nothing listens on a network
-// port of the host (criterion 15).
+// harness's hosts, and a forwarder that sends each telemetry export to
+// cech eval on its stdout, over the engine's own connection to its
+// containers. So nothing listens on a network port of the host, no
+// host folder is mounted for telemetry, and it works where the engine
+// runs in a virtual machine, as on macOS, which cannot pass a host
+// socket through its shared folders (criterion 15).
 type Batch struct {
 	e        *Engine
 	s        Settings
@@ -41,16 +45,17 @@ type Batch struct {
 	outside  string
 	proxy    string
 	otlp     string
+	fwd      *forwarder
 	// Tools is the folder with Claude Code that InstallClaudeCode
 	// filled, mounted read-only into each Claude Code run, or "".
 	Tools string
 }
 
 // StartBatch creates the batch's networks and starts its proxy and its
-// forwarder, which takes telemetry to the receiver listening on the
-// socket OTLPSocket in the folder otlpDir. scratch is a folder for the proxy's settings,
-// which Close leaves for the caller to remove.
-func StartBatch(ctx context.Context, e *Engine, s Settings, harness, otlpDir, scratch string) (*Batch, error) {
+// forwarder, which hands each telemetry export to h, the receiver, as
+// it arrives; Flush waits for a run's. scratch is a folder for the
+// proxy's settings, which Close leaves for the caller to remove.
+func StartBatch(ctx context.Context, e *Engine, s Settings, harness string, h http.Handler, scratch string) (*Batch, error) {
 	id, err := randomID()
 	if err != nil {
 		return nil, err
@@ -79,23 +84,19 @@ func StartBatch(ctx context.Context, e *Engine, s Settings, harness, otlpDir, sc
 			e.mount(conf, "/cech/proxy", true), s.Image,
 			"tinyproxy", "-d", "-c", "/cech/proxy/tinyproxy.conf"),
 		{"network", "connect", b.outside, b.proxy},
-		// SELinux lets no confined container connect to a socket a host
-		// process listens on, so the forwarder runs without its label. It
-		// runs socat alone, on the internal network alone, with no
-		// capabilities and a read-only root; the proxy, which reaches
-		// outside, keeps its label.
-		append(append([]string{
-			"run", "--detach", "--name", b.otlp, "--network", b.internal, "--network-alias", otlpHost,
-			"--security-opt=label=disable", "--read-only",
-		}, append(e.confined(id), e.user()...)...),
-			e.plain(otlpDir, ctrOTLP), s.Image,
-			"socat", fmt.Sprintf("TCP-LISTEN:%d,fork,reuseaddr", otlpPort), "UNIX-CONNECT:"+ctrOTLP+"/"+OTLPSocket),
 	}
 	for _, args := range steps {
 		if _, _, err := e.Run(ctx, args...); err != nil {
 			b.Close(context.WithoutCancel(ctx))
 			return nil, err
 		}
+	}
+	// The forwarder runs Node.js, which the image has for Codex, on the
+	// internal network alone, with no capabilities, a read-only root
+	// and no mount.
+	if err := b.startForwarder(ctx, h); err != nil {
+		b.Close(context.WithoutCancel(ctx))
+		return nil, fmt.Errorf("starting the telemetry forwarder: %w", err)
 	}
 	return b, nil
 }
@@ -104,7 +105,13 @@ func StartBatch(ctx context.Context, e *Engine, s Settings, harness, otlpDir, sc
 // ignoring what is already gone, so an interrupted cech eval leaves no
 // container behind (criterion 30).
 func (b *Batch) Close(ctx context.Context) {
+	if b.fwd != nil {
+		_ = b.fwd.s.in.Close()
+	}
 	b.e.RemoveBatch(ctx, b.id)
+	if b.fwd != nil {
+		b.fwd.stop()
+	}
 	_, _, _ = b.e.Run(ctx, "network", "rm", "--force", b.outside)
 	_, _, _ = b.e.Run(ctx, "network", "rm", "--force", b.internal)
 }
