@@ -26,6 +26,9 @@ type Engine struct {
 	podman bool
 	// exec runs a command; tests replace it.
 	exec func(ctx context.Context, name string, args ...string) ([]byte, []byte, error)
+	// stream starts a command with its stdin and stdout connected, or
+	// is nil for streamCommand; tests replace it.
+	stream func(ctx context.Context, name string, args ...string) (stream, error)
 }
 
 // Detect finds Podman, or else Docker, on PATH. A docker that is Podman
@@ -177,12 +180,6 @@ func (e *Engine) mount(src, dst string, readOnly bool) string {
 
 func (e *Engine) shared(src, dst string, readOnly bool) string {
 	return e.volume(src, dst, readOnly, "z")
-}
-
-// plain mounts src at dst read-write with no SELinux relabel, for a
-// container that runs without its label.
-func (e *Engine) plain(src, dst string) string {
-	return e.volume(src, dst, false, "")
 }
 
 func (e *Engine) volume(src, dst string, readOnly bool, label string) string {
