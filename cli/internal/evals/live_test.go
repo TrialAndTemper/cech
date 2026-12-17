@@ -103,6 +103,10 @@ func TestScrub(t *testing.T) {
 		"cat /home/runner/a":       "cat /cech/home/runner/a",
 		"/cech/workspace/src/a.py": "/cech/workspace/src/a.py",
 		"no path":                  "no path",
+		// A placeholder path beside a local path keeps its form.
+		"ls /cech/home/.codex/skills > /tmp/x": "ls /cech/home/.codex/skills > /cech/home/tmp/x",
+		"cp /cech/workspace/tmp/a /tmp/b":      "cp /cech/workspace/tmp/a /cech/home/tmp/b",
+		"PATH=/cech/home/bin:/home/runner/bin": "PATH=/cech/home/bin:/cech/home/runner/bin",
 	} {
 		if got := Scrub(in); got != want {
 			t.Errorf("Scrub(%q) = %q; want %q", in, got, want)

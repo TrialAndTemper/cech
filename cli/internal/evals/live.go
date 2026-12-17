@@ -152,14 +152,24 @@ var scrubs = strings.NewReplacer(
 func Scrub(v any) any {
 	switch v := v.(type) {
 	case string:
-		if localPath(v) {
-			s := scrubs.Replace(v)
-			if localPath(s) {
-				return "[path removed]"
-			}
+		if !localPath(v) {
+			return v
+		}
+		// Only the text between placeholder paths is rewritten, so a
+		// placeholder path such as /cech/home/x or /cech/workspace/tmp/x
+		// beside a local path keeps its form.
+		var b strings.Builder
+		at := 0
+		for _, m := range placeholderPaths.FindAllStringIndex(v, -1) {
+			b.WriteString(scrubs.Replace(v[at:m[0]]))
+			b.WriteString(v[m[0]:m[1]])
+			at = m[1]
+		}
+		b.WriteString(scrubs.Replace(v[at:]))
+		if s := b.String(); !localPath(s) {
 			return s
 		}
-		return v
+		return "[path removed]"
 	case []any:
 		for i, e := range v {
 			v[i] = Scrub(e)
