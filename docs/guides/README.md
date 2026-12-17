@@ -8,6 +8,14 @@ A change to behaviour that a guide describes updates the guide in the same commi
 
 ## Pages
 
+### Start your own marketplace
+
+- [Start an extension marketplace](start-an-extension-marketplace.md): the data file, the first plugin, the checks and the releases of a marketplace that builds on CECH.
+
+### Add skills to a marketplace
+
+These work the same in CECH and in an extension.
+
 - [Add a plugin](add-a-plugin.md): the skill and manifest you write, the files `cech build` generates from them, and the checks a new plugin passes.
 - [Write a plugin's evals](plugin-evals.md): the fixture project, routing rows, cases and recordings that show a skill works on both harnesses, and the check that runs on them.
 
@@ -52,4 +60,4 @@ Keep every section, and leave one out only when the job has nothing for it.
 - Link to the reference for every rule; do not copy it, and do not link into `changes/`, since its folders move.
 - Use invented examples, such as `acme`, and run each command and example before you commit.
 - Name the file in lower-case words joined by `-`, such as `plugin-evals.md`.
-- Add the guide to the list above, and link to it from the reference page it relies on most.
+- Add the guide to its group in the list above, in the order of the work, and link to it from the reference page it relies on most.

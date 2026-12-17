@@ -1,7 +1,7 @@
 # A marketplace
 
 What `cech build` reads in a marketplace, CECH or an extension, and the rules it holds the marketplace to ([ADR 12](../adr/0012-categories-and-names.md)).
-[Add a plugin](../guides/add-a-plugin.md) walks through adding a plugin.
+[Add a plugin](../guides/add-a-plugin.md) walks through adding a plugin, and [Start an extension marketplace](../guides/start-an-extension-marketplace.md) through starting an extension.
 
 ## Layout
 
@@ -18,10 +18,10 @@ The plugin folder, the skill folder, the manifest's `name` and the skill's `name
 | `namespace` | yes | The catalogue's name outside a release, and the prefix of every plugin name in an extension; a name that does not end in a version such as `-1-4-0` or `-1-4-0-rc-1` |
 | `description` | yes | The catalogue's description |
 | `owner.name`, `owner.email` | `name` only | The catalogue's owner |
-| `cech` | in an extension only | The CECH release the extension builds on, as `X.Y.Z` or `X.Y.Z-rc.N` |
+| `cech` | in an extension only | The CECH release the extension builds on, as `X.Y.Z` or `X.Y.Z-rc.N`; the build does not check that the release exists |
 | `categories` | no; an extension only | The categories it adds: `[[categories]]` tables with `name` and `holds` |
 | `roles` | no | The roles it defines: `[[roles]]` tables with `name`, `means` and an optional `many`, a bool |
-| `terms.rules`, `terms.names` | no; an extension only | Paths from the repository root to its own term rule and name files |
+| `terms.rules`, `terms.names` | no; an extension only | Paths from the repository root to its own term rule and name files; each must name a file that exists |
 
 - A file without `cech` is CECH's own: its namespace is `cech`, and it has no `categories` or `terms`.
 - An extension's namespace is not `cech` and does not start with `cech-`.
