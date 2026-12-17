@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -45,9 +47,60 @@ func Detect(ctx context.Context) (*Engine, error) {
 			continue
 		}
 		e.podman = strings.Contains(strings.ToLower(string(out)), "podman")
+		if err := e.supported(ctx, runtime.GOOS); err != nil {
+			return nil, err
+		}
 		return e, nil
 	}
 	return nil, ErrNoEngine
+}
+
+// ErrOldPodman is returned on macOS for a Podman older than 6.2.0; the
+// caller exits with status 3, as for no engine (criterion 29).
+var ErrOldPodman = errors.New("cech eval needs Podman 6.2.0 or later on macOS, in its machine too")
+
+// supported reports whether the engine can make the runs on the
+// operating system goos. On macOS, Podman runs in a machine that the
+// podman command reaches through its API, and before 6.2.0 that API
+// sometimes lost the user mappings of containers created at once, so
+// with --userns=keep-id some failed to start (Podman issue 29848). On
+// 2026-12-17, with six runs each starting containers one after another,
+// 8 of 120 failed with Podman 6.0.2 in the machine and none of 240 with
+// 6.2.1. Other systems and Docker were not tried, so nothing is asked of
+// them.
+func (e *Engine) supported(ctx context.Context, goos string) error {
+	if !e.podman || goos != "darwin" {
+		return nil
+	}
+	// The machine's version, not the podman command's: the API in the
+	// machine had the fault.
+	out, _, err := e.Run(ctx, "info", "--format", "{{.Version.Version}}")
+	if err != nil {
+		return fmt.Errorf("reading the version of Podman's machine: %w", err)
+	}
+	v := strings.TrimSpace(string(out))
+	if !atLeast(v, 6, 2) {
+		return fmt.Errorf("%w; it runs %s", ErrOldPodman, v)
+	}
+	return nil
+}
+
+// atLeast reports whether the version v, such as 6.2.1 or 6.3.0-dev, is
+// major.minor or later.
+func atLeast(v string, major, minor int) bool {
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 2 {
+		return false
+	}
+	ma, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return false
+	}
+	mi, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return false
+	}
+	return ma > major || ma == major && mi >= minor
 }
 
 // runCommand runs name with args and returns its stdout and stderr. It
