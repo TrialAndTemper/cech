@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -34,14 +35,17 @@ type fakeRunner struct {
 	recording func(r evalrun.Run) string
 	// loaded is what a run loaded.
 	loaded evals.Loaded
-	// runErr is the error a run ends with; execErr the runner's own.
-	runErr, execErr error
+	// runErr is the error a run ends with; execErr the runner's own, and
+	// flushErr the one its Flush returns.
+	runErr, execErr, flushErr error
 	// red is the run's Redactor, and leak the name and contents of a
 	// file each run writes in its workspace, as a way the Redactor
 	// missed.
 	red        evalrun.Redactor
 	leak, body string
 }
+
+func (f *fakeRunner) Flush(context.Context) error { return f.flushErr }
 
 func (f *fakeRunner) Execute(_ context.Context, r evalrun.Run, _ string) (evalrun.Result, error) {
 	f.mu.Lock()
@@ -408,13 +412,26 @@ func TestRunResumesARerun(t *testing.T) {
 	}
 }
 
-// TestRunAborts checks that a runner that cannot work stops the check
-// instead of counting as a run that errors.
+// TestRunAborts checks that a runner that cannot work, or whose
+// telemetry cannot reach the sink, stops the check instead of counting
+// as a run that errors, and keeps no run folder for a later cech eval to
+// reuse.
 func TestRunAborts(t *testing.T) {
-	h, f := newHarness(t)
-	f.execErr = errors.New("cannot write the run folder")
-	if o := h.Run(t.Context(), arm("cech-example-trailer", releasecheck.ArmWith), 1, 1); o.Abort == nil {
-		t.Errorf("outcome %+v; want an abort", o)
+	for name, set := range map[string]func(*fakeRunner){
+		"execute": func(f *fakeRunner) { f.execErr = errors.New("cannot write the run folder") },
+		"flush":   func(f *fakeRunner) { f.flushErr = errors.New("the telemetry forwarder's stream broke") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, f := newHarness(t)
+			set(f)
+			a := arm("cech-example-trailer", releasecheck.ArmWith)
+			if o := h.Run(t.Context(), a, 1, 1); o.Abort == nil {
+				t.Errorf("outcome %+v; want an abort", o)
+			}
+			if _, err := os.Stat(h.abs(h.runDir(a, 1, false))); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("run folder: %v; want none", err)
+			}
+		})
 	}
 }
 
