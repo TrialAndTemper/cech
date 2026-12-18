@@ -104,7 +104,7 @@ Every container it starts has no capabilities and a limit on processes and memor
 `cech eval` removes each temporary folder it mounts into a container once it is done with it; if that fails because a container took away the permissions of the folders in it, it gives the owner back those permissions and tries once more.
 An interrupt stops the runs, removes the batch's containers and networks and the folder of each run it stopped, keeps the finished runs, writes no report and exits 1.
 A second interrupt kills `cech eval` at once by its signal, with no exit status of its own.
-It may leave behind the batch's containers and networks, and the folders `cech-eval-*` and `cech-otlp-*` in the temporary folder, `$TMPDIR` or else `/tmp` on Linux and macOS.
+It may leave behind the batch's containers and networks, and the folder `cech-eval-*` in the temporary folder, `$TMPDIR` or else `/tmp` on Linux and macOS.
 A `cech-eval-*` folder may hold a run's files, so delete these folders too, with `chmod -R u+rwx` first if deleting one fails.
 `podman rm --force $(podman ps --all --quiet --filter label=cech-eval)` and `podman network rm $(podman network ls --quiet --filter name=cech-eval-)` remove the containers and networks, and the same commands work with `docker`.
 
