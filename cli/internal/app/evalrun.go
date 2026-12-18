@@ -9,15 +9,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
-	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/TrialAndTemper/cech/cli/internal/evalchange"
 	"github.com/TrialAndTemper/cech/cli/internal/evalrun"
@@ -274,11 +271,6 @@ func releaseCheck(ctx context.Context, opts runOptions, res *evalRunResult, stde
 	defer func() { _ = evalrun.RestorePermissionsAndRemoveAll(scratch) }()
 
 	sink := otlpsink.New()
-	otlpDir, stopSink, err := listen(ctx, sink)
-	if err != nil {
-		return ExitUnreachable, err
-	}
-	defer stopSink()
 
 	st, err := stage(ctx, dir, commit, scratch, m, covered, install, changes.Latest)
 	if err != nil {
@@ -291,7 +283,7 @@ func releaseCheck(ctx context.Context, opts runOptions, res *evalRunResult, stde
 	for _, h := range harnesses {
 		wg.Go(func() {
 			hc := harnessCheck{
-				engine: engine, settings: settings, harness: h, otlpDir: otlpDir, sink: sink, parallel: opts.parallel,
+				engine: engine, settings: settings, harness: h, sink: sink, parallel: opts.parallel,
 				dir: dir, fsys: fsys, m: m, byName: byName, changes: changes, cases: cases, stage: st,
 				results: results, scratch: filepath.Join(scratch, h), cech: cech,
 			}
@@ -368,29 +360,6 @@ func (e retryableError) Unwrap() error        { return e.err }
 func (e retryableError) Is(target error) bool { return target == errUnreachable }
 
 func retryable(err error) error { return retryableError{err} }
-
-// listen starts the OTLP receiver on a Unix socket in a new temporary
-// folder, which the forwarder of each batch mounts, so no network port
-// of this machine is opened. A socket's path must be short: on macOS
-// the default temporary folder's path has a fixed length, while the
-// user's cache folder sits under the home folder, whose length varies.
-// It returns the folder and a function that stops the receiver and
-// removes the folder.
-func listen(ctx context.Context, sink *otlpsink.Sink) (string, func(), error) {
-	dir, err := os.MkdirTemp("", "cech-otlp-")
-	if err != nil {
-		return "", nil, err
-	}
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "unix", filepath.Join(dir, evalrun.OTLPSocket))
-	if err != nil {
-		_ = os.RemoveAll(dir)
-		return "", nil, err
-	}
-	srv := &http.Server{Handler: sink, ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = srv.Serve(ln) }()
-	return dir, func() { _ = srv.Close(); _ = os.RemoveAll(dir) }, nil
-}
 
 // newReport is the head of the report of a check of commit in the image
 // imageName, whose ID is imageID. It names latest, the latest final
@@ -581,7 +550,6 @@ type harnessCheck struct {
 	engine   *evalrun.Engine
 	settings evalrun.Settings
 	harness  string
-	otlpDir  string
 	sink     *otlpsink.Sink
 	parallel int
 	dir      string
@@ -626,7 +594,7 @@ func (c harnessCheck) run(ctx context.Context) (releasecheck.HarnessReport, erro
 			return c.noResult(hr), retryable(fmt.Errorf("claude-code: %w", err))
 		}
 	}
-	batch, err := evalrun.StartBatch(ctx, c.engine, s, c.harness, c.otlpDir, c.scratch)
+	batch, err := evalrun.StartBatch(ctx, c.engine, s, c.harness, c.sink, c.scratch)
 	if err != nil {
 		return c.noResult(hr), retryable(fmt.Errorf("%s: starting the proxy and its networks: %w", c.harness, err))
 	}
