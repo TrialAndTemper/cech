@@ -155,7 +155,7 @@ An interrupt removes the folder of each run it stopped.
 In every file and path of a run's folder, in why it errored and in why the check stopped early, `cech eval` replaces the run's credential with `[credential removed]`, also with surrounding whitespace trimmed, when 16 bytes or more are left.
 Of the container engine's error output, it keeps about the last 2,048 bytes, from the first space or line break in them, so no part of a word cut in two is kept.
 A run whose folder still holds a credential afterwards keeps only `key.json` and a `run.json` that says so, and counts as a run that errors.
-A run that changes a credential before writing it, such as by encoding it, gets past this ([ADR 26](../adr/0026-eval-runs-in-containers.md) item 5).
+A run that changes a credential before writing it, such as by encoding it, gets past this.
 A run whose telemetry cannot be read counts as a run that errors, and `run.json` says why.
 So does a run whose telemetry holds a token count that is not a whole number from 0 up, a cost that is not a finite number from 0 up, more cached input than input on Codex, or a total too large to hold.
 
