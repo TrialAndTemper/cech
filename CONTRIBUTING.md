@@ -299,6 +299,8 @@ Do not set `CECH_PRIVATE_TERMS` in mise's config, since mise's value overrides o
 
 The code owners file, written by hand, names the maintainers team for every path, so the team gets every review request ([ADR 13](docs/adr/0013-attribution.md) item 4).
 
+Run `cech eval` only on changes you have read, a contributor's pull request included: a run is held in by its container alone, and a skill under test can tell the model to run any command ([ADR 26](docs/adr/0026-eval-runs-in-containers.md) item 1).
+
 Two rulesets guard `main`.
 The gate ruleset holds the gates, the branch rules and the merge queue, and nobody bypasses it; to repair `main` or a gate, an organisation owner may lift it for that change and opens an issue saying what was done and why.
 The review ruleset requires the approval of a code owner, here any maintainers team member, and dismisses stale approvals.
