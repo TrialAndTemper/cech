@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
 
 // The kinds of frame the forwarder writes on its stdout, each a kind
@@ -87,12 +88,18 @@ type stream struct {
 	in   io.WriteCloser
 	out  io.ReadCloser
 	wait func() error
+	// stderr gives the end of what the command wrote on its stderr, or
+	// is nil.
+	stderr func() string
 }
 
 // streamCommand starts name with args, its stdin and stdout connected,
-// until ctx ends.
+// until ctx ends. It keeps the end of the command's stderr, so an error
+// can say why the command stopped.
 func streamCommand(ctx context.Context, name string, args ...string) (stream, error) {
 	cmd := exec.CommandContext(ctx, name, args...) // #nosec G204 -- the engine and its arguments are cech's own
+	tail := &tailBuffer{}
+	cmd.Stderr = tail
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return stream{}, err
@@ -104,7 +111,40 @@ func streamCommand(ctx context.Context, name string, args ...string) (stream, er
 	if err := cmd.Start(); err != nil {
 		return stream{}, err
 	}
-	return stream{in: in, out: out, wait: cmd.Wait}, nil
+	wait := sync.OnceValue(cmd.Wait)
+	return stream{in: in, out: out, wait: wait, stderr: func() string {
+		// The command's stdout has ended, so it is ending too; waiting
+		// for it lets its last stderr in, but never for long.
+		done := make(chan struct{})
+		go func() { _ = wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
+		return tail.String()
+	}}, nil
+}
+
+// tailBuffer keeps the last 2*maxStderr bytes written to it.
+type tailBuffer struct {
+	mu sync.Mutex
+	b  []byte
+}
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.b = append(t.b, p...)
+	if over := len(t.b) - 2*maxStderr; over > 0 {
+		t.b = t.b[over:]
+	}
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return string(t.b)
 }
 
 // forwarder is the running forwarder of a batch.
@@ -195,6 +235,11 @@ func (f *forwarder) read(ctx context.Context, h http.Handler, ready chan struct{
 	}
 	if errors.Is(err, io.EOF) {
 		err = errors.New("it ended")
+	}
+	if f.s.stderr != nil {
+		if tail := stderrTail(f.s.stderr()); tail != "" {
+			err = fmt.Errorf("%w: %s", err, tail)
+		}
 	}
 	f.err = fmt.Errorf("the telemetry forwarder's stream broke: %w", err)
 	close(f.done)
