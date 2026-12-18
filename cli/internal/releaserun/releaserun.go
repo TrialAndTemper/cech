@@ -26,9 +26,11 @@ import (
 	"github.com/TrialAndTemper/cech/cli/internal/releasecheck"
 )
 
-// Runner makes one run; *evalrun.Batch is one.
+// Runner makes one run; *evalrun.Batch is one. Flush returns once the
+// telemetry of every run that has ended has reached the Sink.
 type Runner interface {
 	Execute(ctx context.Context, r evalrun.Run, scratch string) (evalrun.Result, error)
+	Flush(ctx context.Context) error
 }
 
 // Sink gives what a run exported as telemetry; *otlpsink.Sink is one.
@@ -152,6 +154,16 @@ func (h *Harness) Run(ctx context.Context, arm releasecheck.Arm, n, attempt int)
 		return releasecheck.Outcome{Err: true, Cause: ctx.Err()}
 	}
 	if err != nil {
+		return releasecheck.Outcome{Abort: fmt.Errorf("%s: %w", rel, err)}
+	}
+	// A forwarder that cannot pass on telemetry cannot for any later run
+	// either, so it stops the harness rather than making each run one
+	// that errors.
+	if err := h.Runner.Flush(ctx); err != nil {
+		_ = os.RemoveAll(abs)
+		if ctx.Err() != nil {
+			return releasecheck.Outcome{Err: true, Cause: ctx.Err()}
+		}
 		return releasecheck.Outcome{Abort: fmt.Errorf("%s: %w", rel, err)}
 	}
 	tel, terr := h.Sink.Run(r.ID)
