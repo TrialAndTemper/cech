@@ -65,7 +65,7 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
     It also mounts, read-only, the marketplace its arm installs from and, on Claude Code, the folder of criterion 19, and nothing else.
     Test: to be written
 15. A run's only network is an internal one, shared with two containers from the same image: a proxy that lets through only its harness's hosts, and a forwarder to the telemetry receiver of criterion 24.
-    The forwarder runs only socat, reaches no other network, and is the only container without its SELinux label (research, Where runs happen and on whose account).
+    The forwarder runs only a Node.js script that writes each export on its stdout, reaches no other network, and keeps its SELinux label (research, Where runs happen and on whose account).
     Test: to be written
 16. Every container `cech eval` starts has no capabilities, cannot gain privileges, has limits on its processes and memory, and carries its batch's label and name.
     Test: to be written

@@ -186,6 +186,7 @@ Checked on 2026-11-27 on Fedora 44, with Podman and SELinux enforcing:
   A labelled container cannot connect to a Unix socket that a host process listens on, even in a folder relabelled for containers; the check is on the connection, not on the file.
   The same container with its label turned off can.
   So the receiver's socket is reached through a forwarder container of its own, the only one that runs without its label.
+  Replaced on 2026-12-17: a socket does not cross the shared folder of a virtual machine, as on macOS, so the forwarder now writes each export on its stdout and keeps its label; checked on Fedora 44 with SELinux enforcing on 2026-12-18.
 - A container on a Podman `--internal` network resolved no outside name: its DNS server, aardvark-dns, did not answer for `example.com`.
   The network's gateway did not accept a connection on port 22.
   Docker's internal networks were not tried.
