@@ -60,7 +60,7 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: |
-          for command in "codex --version" "npm --version" "tinyproxy -v" "socat -V" "git --version" \
+          for command in "codex --version" "npm --version" "tinyproxy -v" "node --version" "git --version" \
             "test -x /usr/local/bin/cech-install-claude-code" "test -r /cech/claude-code/package-lock.json"; do
             # shellcheck disable=SC2086 # split the command into its words
             docker run --rm "cech-eval:${ARCH}" ${command}
