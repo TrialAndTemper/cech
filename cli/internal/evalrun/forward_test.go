@@ -169,3 +169,37 @@ func TestStartForwarderNotReady(t *testing.T) {
 		t.Error("a forwarder that never said it was ready started")
 	}
 }
+
+// TestForwarderStderr checks that when the forwarder's command ends, the
+// error says what it wrote on its stderr, as the engine's other commands
+// do.
+func TestForwarderStderr(t *testing.T) {
+	s := stream{
+		in: nopWriteCloser{}, out: io.NopCloser(strings.NewReader("")), wait: func() error { return nil },
+		stderr: func() string { return "Error: no such image\n" },
+	}
+	f := &forwarder{s: s, waiting: map[string]chan struct{}{}, done: make(chan struct{})}
+	go f.read(t.Context(), http.NotFoundHandler(), make(chan struct{}))
+	<-f.done
+	if f.err == nil || !strings.Contains(f.err.Error(), "broke") || !strings.Contains(f.err.Error(), "no such image") {
+		t.Errorf("error %v; want the stream broke, with the command's stderr", f.err)
+	}
+}
+
+// TestTailBuffer checks that the stderr buffer keeps only its last
+// 2*maxStderr bytes, so a chatty command cannot fill memory.
+func TestTailBuffer(t *testing.T) {
+	var b tailBuffer
+	for range 3 * maxStderr {
+		_, _ = b.Write([]byte("a"))
+	}
+	_, _ = b.Write([]byte("end"))
+	if got := b.String(); len(got) != 2*maxStderr || !strings.HasSuffix(got, "end") {
+		t.Errorf("kept %d bytes ending %q; want %d ending with the last write", len(got), got[len(got)-3:], 2*maxStderr)
+	}
+}
+
+type nopWriteCloser struct{}
+
+func (nopWriteCloser) Write(p []byte) (int, error) { return len(p), nil }
+func (nopWriteCloser) Close() error                { return nil }
