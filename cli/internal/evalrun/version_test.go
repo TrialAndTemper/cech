@@ -3,6 +3,7 @@ package evalrun
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,6 +39,51 @@ func TestSupported(t *testing.T) {
 		}
 		if got := len(asked) > 0; got != tc.asked || got && asked[0] != "info --format {{.Version.Version}}" {
 			t.Errorf("%s, %q: asked %v; want asked %v, of podman info", tc.goos, tc.info, asked, tc.asked)
+		}
+	}
+}
+
+// TestDetect checks that an engine too old to make the runs gives way to
+// the next one on PATH, and that its error comes back only when no
+// engine works.
+func TestDetect(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		onPath  []string
+		podman  string // the version podman info gives
+		wantBin string
+		wantErr error
+	}{
+		{"old podman, docker", []string{"podman", "docker"}, "6.0.2", "/bin/docker", nil},
+		{"old podman alone", []string{"podman"}, "6.0.2", "", ErrOldPodman},
+		{"new podman", []string{"podman", "docker"}, "6.2.1", "/bin/podman", nil},
+		{"nothing", nil, "", "", ErrNoEngine},
+	} {
+		look := func(bin string) (string, error) {
+			if slices.Contains(tc.onPath, bin) {
+				return "/bin/" + bin, nil
+			}
+			return "", errors.New("not found")
+		}
+		run := func(_ context.Context, name string, args ...string) ([]byte, []byte, error) {
+			switch {
+			case strings.HasSuffix(name, "podman") && args[0] == "info":
+				return []byte(tc.podman + "\n"), nil, nil
+			case strings.HasSuffix(name, "podman"):
+				return []byte("podman version " + tc.podman + "\n"), nil, nil
+			default:
+				return []byte("Docker version 29.1.0\n"), nil, nil
+			}
+		}
+		e, err := detect(t.Context(), "darwin", look, run)
+		if tc.wantErr != nil {
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("%s: %v; want %v", tc.name, err, tc.wantErr)
+			}
+			continue
+		}
+		if err != nil || e.bin != tc.wantBin {
+			t.Errorf("%s: %v, %v; want %s", tc.name, e, err, tc.wantBin)
 		}
 	}
 }

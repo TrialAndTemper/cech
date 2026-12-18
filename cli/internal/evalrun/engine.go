@@ -36,27 +36,44 @@ type Engine struct {
 // Detect finds Podman, or else Docker, on PATH. A docker that is Podman
 // underneath, as some systems install it, counts as Podman.
 func Detect(ctx context.Context) (*Engine, error) {
+	return detect(ctx, runtime.GOOS, exec.LookPath, runCommand)
+}
+
+// detect is Detect on the operating system goos, finding commands with
+// look and running them with run. An engine that cannot make the runs
+// there, such as an old Podman on macOS, gives way to the next, so a
+// working Docker is still found; its error is returned only when no
+// engine works.
+func detect(ctx context.Context, goos string, look func(string) (string, error), run func(context.Context, string, ...string) ([]byte, []byte, error)) (*Engine, error) {
+	var unsupported error
 	for _, bin := range []string{"podman", "docker"} {
-		p, err := exec.LookPath(bin)
+		p, err := look(bin)
 		if err != nil {
 			continue
 		}
-		e := &Engine{bin: p, exec: runCommand}
+		e := &Engine{bin: p, exec: run}
 		out, _, err := e.exec(ctx, p, "--version")
 		if err != nil {
 			continue
 		}
 		e.podman = strings.Contains(strings.ToLower(string(out)), "podman")
-		if err := e.supported(ctx, runtime.GOOS); err != nil {
-			return nil, err
+		if err := e.supported(ctx, goos); err != nil {
+			if unsupported == nil {
+				unsupported = err
+			}
+			continue
 		}
 		return e, nil
+	}
+	if unsupported != nil {
+		return nil, unsupported
 	}
 	return nil, ErrNoEngine
 }
 
-// ErrOldPodman is returned on macOS for a Podman older than 6.2.0; the
-// caller exits with status 3, as for no engine (criterion 29).
+// ErrOldPodman is returned on macOS for a Podman older than 6.2.0 when
+// no other engine works; the caller exits with status 3, as for no
+// engine (criterion 29).
 var ErrOldPodman = errors.New("cech eval needs Podman 6.2.0 or later on macOS, in its machine too")
 
 // supported reports whether the engine can make the runs on the
