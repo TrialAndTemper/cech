@@ -86,12 +86,12 @@ A skipped test of a gate script leaves a way for that gate to pass when it shoul
 ### The CLI's Go gates
 
 The `cech` CLI is a Go module in `cli/` ([ADR 15](docs/adr/0015-the-cech-cli.md)).
-mise installs the pinned Go, golangci-lint, go-licenses and govulncheck, and `scripts/check-go` runs them in `cli/` with the pinned Go only:
+mise installs the pinned Go, golangci-lint, go-licenses and govulncheck, and `scripts/check-go` runs them in `cli/` with the pinned Go only; mise also installs git-cliff, which a test of the release program runs:
 
 | Task | Runs |
 | --- | --- |
 | `lint:go` | `go vet`, golangci-lint with the linters in `cli/.golangci.yml`, and `go mod tidy -diff` |
-| `lint:licenses` | go-licenses: licences outside the list in `scripts/check-go`, or unidentified, in the CLI command's external dependencies, including transitive imports for the current platform; CI runs it on each platform ([ADR 3](docs/adr/0003-licence-and-contributions.md) item 4) |
+| `lint:licenses` | go-licenses: licences outside the list in `scripts/check-go`, or unidentified, in the CLI command's external dependencies, including transitive imports, on each system a release builds for, whatever the machine ([ADR 3](docs/adr/0003-licence-and-contributions.md) item 4) |
 | `format:check:go` | the diff that gofumpt and goimports would apply; `format:fix:go` applies it |
 | `test:go` | `go test`, with the race detector where the platform has one, cgo is on (it needs a C compiler) and the race runtime builds |
 | `vuln` | govulncheck: known vulnerabilities in the CLI and its Go release; needs the network |
@@ -113,6 +113,7 @@ Change the source, then let `mise run build:fix` rewrite the generated files wit
 
 A new Go dependency says on its line in `cli/go.mod` why it is there ([ADR 16](docs/adr/0016-building-the-cech-cli.md) item 1), and `lint:licenses` checks its licence.
 Upgrade a module only for a fix or a feature the CLI needs.
+A Go upgrade adds the notices file that [CLI releases](docs/reference/cli-releases.md#files) describes: list the standard library and runtime files that `go list -deps` gives for `./cmd/cech` on each release target and that hold others' code or data, such as a copyright that is not The Go Authors' or tables generated from Unicode's data, check with `go tool nm` on a build without `-s -w` which of their functions the binaries hold, and copy each notice from that Go's source.
 Output that scripts rely on ([the CLI reference](docs/reference/cli.md)) has golden files.
 
 `mise run lint:evals`, the eval gate, builds `cech` from the checkout, as `build:check` does, and runs `cech eval --check` on the eval folders in `evals/` ([ADR 25](docs/adr/0025-evals.md) item 5).

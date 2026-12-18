@@ -1,0 +1,84 @@
+# CLI releases
+
+How a release of the `cech` CLI is built, and the files it publishes ([ADR 26](../adr/0026-releasing-the-cech-cli.md)).
+
+## Tags and versions
+
+A CLI release is tagged `cli/vX.Y.Z`, or `cli/vX.Y.Z-rc.N` for a pre-release, on a commit of `main` ([ADR 14](../adr/0014-releases-and-versions.md) item 2).
+`X`, `Y`, `Z` and `N` are decimal with no leading zeros, and `N` starts at 1.
+Versions are ordered as SemVer orders them: `0.2.0-rc.1` is below `0.2.0-rc.2`, which is below `0.2.0`, which is below `0.10.0`.
+
+Each version is above every earlier CLI release, pre-releases included, so an older line gets no patch release.
+Its commit holds the commit of the newest earlier CLI release, so a release never leaves out what an earlier one shipped.
+The catalogue's tags `vX.Y.Z` are a separate series and play no part.
+
+The tag points at the commit itself, as a lightweight tag.
+Go reads the module's version from it, so for major versions 0 and 1, `go install github.com/TrialAndTemper/cech/cli/cmd/cech@vX.Y.Z` also installs the release, for anyone with Go; from 2.0.0 on, Go needs a module path ending in `/v2`, which the module does not have.
+
+## The release
+
+The release is titled `cech X.Y.Z`, and a version with `-rc.N` is marked as a pre-release.
+It is published without being marked as the repository's latest release, so it never takes the latest mark from a catalogue release; while no release is marked, the host shows the newest published one as latest.
+Once published, the host's immutable releases keep its files and tag from changing.
+
+### Files
+
+| File | Contents |
+| --- | --- |
+| `cech_X.Y.Z_linux_amd64.tar.gz`, `cech_X.Y.Z_linux_arm64.tar.gz` | Linux |
+| `cech_X.Y.Z_darwin_amd64.tar.gz`, `cech_X.Y.Z_darwin_arm64.tar.gz` | macOS |
+| `cech_X.Y.Z_windows_amd64.zip`, `cech_X.Y.Z_windows_arm64.zip` | Windows |
+| `SHA256SUMS` | The SHA-256 checksum of each archive |
+
+Each archive holds, at its top level:
+
+| Entry | Mode | Contents |
+| --- | --- | --- |
+| `cech`, or `cech.exe` on Windows | 0755 | The CLI, built from the commit with cgo off, `-trimpath`, and the version that `cech version` prints |
+| `LICENSE` | 0644 | CECH's licence |
+| `NOTICE` | 0644 | CECH's notices of third-party material |
+| `licences/` | 0755 | The licence and notice files of every module built into that binary, by module path, and in `go/` Go's `LICENSE` and `PATENTS` and a `NOTICE` for the third-party code in its standard library and runtime |
+
+`go/NOTICE` is `cli/internal/release/go-notices/<version>.txt` for the Go that builds, such as `go1.27.5.txt`, and lists the code each target's binary holds that is not by The Go Authors, with its notice and a link to its source in that Go.
+`build` exits 1 when the file is missing, and `go test` fails on the Go that `mise.toml` pins when its file is missing or links to another Go's sources, so a Go upgrade fails CI until its notices are added.
+
+The binaries run on the systems that the Go release pinned in `mise.toml` supports, as Go's [minimum requirements](https://go.dev/wiki/MinimumRequirements) list them; a Go upgrade can drop an old system.
+
+The entries are in name order, each with the commit's time, owner 0 and no owner name, and archives of one commit built with the same Go have the same bytes on every system.
+A Go upgrade can change them.
+
+`SHA256SUMS` has one line per archive, in name order: the checksum in lower-case hex, two spaces, and the file name, as `sha256sum --check` and `shasum -a 256 --check` read it.
+
+### Notes
+
+git-cliff writes the notes with the settings in `.github/cliff.toml`, from the commits that change `cli/`:
+
+- for a final release, the commits since the last final release;
+- for a pre-release, the commits since the last release of either kind.
+
+The range counts release tags, not releases, so a tag whose release was deleted still starts it.
+
+Breaking changes come first, then features, fixes, performance changes and reverts, each a commit's summary and short hash; other kinds of commit are left out.
+A release with none says `No changes that users notice.` instead.
+The first release, and the first final release, say ``The first release of `cech`.`` in place of the list: before a first release no one relies on the CLI, so its history means nothing to a user ([ADR 24](../adr/0024-what-a-version-change-means.md) item 6).
+The notes of every release end with a link to the install guide at the released commit.
+
+## Build a release locally
+
+`mise run release:cli` runs the release program in `cli/internal/release`:
+
+```sh
+mise run release:cli -- build --version 0.1.0
+```
+
+It writes the archives and `SHA256SUMS` to `dist/` at the repository root, or to the folder that `--out` names, which must be empty or missing.
+It builds only a clean checkout: with changes or untracked files, it exits 1.
+It runs the binary for the machine it builds on, and exits 1 unless `cech version` prints the version.
+With `--expect FILE`, it exits 1 unless its `SHA256SUMS` has the same bytes as that file, and names the lines that differ.
+A relative `--out` or `--expect` is read from the repository root.
+On a machine that is none of the six targets, `build` exits 1, since it cannot run the binary.
+`plan` prints what a release checks, and `notes` prints the release notes; both take `--version` and `--commit`.
+`--main` names the branch or commit that the commit must be on, and for `plan` the newest commit of; it is `origin/main` by default.
+`notes` adds the link to the install guide only with `--repo`, the repository's web address.
+`notes` does not need the commit to be the newest of the main branch, which may have moved on since `plan` ran.
+Each exits 0 on success, 1 when it refuses or fails, and 2 on a usage error; through `mise run release:cli`, which uses `go run`, every failure exits 1.

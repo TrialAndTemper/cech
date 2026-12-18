@@ -36,7 +36,7 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 | A change's spec, test plan, brief, research or spike results, before or with its code, in a folder `YYYY-MM-DD-short-title/`; moved to `done/` once a test or a recorded check by hand covers each criterion | `changes/` | [changes/README.md](changes/README.md) |
 | A gate's behaviour, with its task in `mise.toml` and tests in `test/` | `scripts/` | [ADR 5](docs/adr/0005-gates-and-tool-pins.md) |
 | A harness probe that runs unattended, named after its entry in the harness data file, which has `unattended = true` | `scripts/probes/` | [ADR 9](docs/adr/0009-native-harness-features-first.md) item 4, [harness data file](docs/reference/harness-data.md) |
-| A CLI command or package, with its Go tests | `cli/` | [ADR 15](docs/adr/0015-the-cech-cli.md); [ADR 18](docs/adr/0018-generated-files.md) for what `cech build` reads and writes |
+| A CLI command or package, with its Go tests, or the release program `cli/internal/release` with its notes settings `cliff.toml` | `cli/`, `.github/` | [ADR 15](docs/adr/0015-the-cech-cli.md); [ADR 18](docs/adr/0018-generated-files.md) for what `cech build` reads and writes; [ADR 26](docs/adr/0026-releasing-the-cech-cli.md) for releases |
 | The catalogue's namespace, description or owner, or the roles it defines, then `mise run build:fix` | `data/marketplace.toml` | [ADR 17](docs/adr/0017-repository-data-and-state.md) item 7 |
 | Adding, removing or merging one of CECH's categories, then `mise run build:fix` | `cli/internal/marketplace/categories.toml` | [ADR 12](docs/adr/0012-categories-and-names.md) item 1; [ADR 24](docs/adr/0024-what-a-version-change-means.md) for removing or merging |
 | A plugin's evals: its fixture project, routing rows and cases, each case with its `cech.toml` and recorded runs of both harnesses, checked by `mise run lint:evals` | `evals/<category>/<plugin>/` | [ADR 25](docs/adr/0025-evals.md) item 2, [evals](docs/reference/evals.md) |
@@ -60,17 +60,17 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 | `data/` | Hand-written data on the marketplace: `marketplace.toml`, its namespace, description, owner and roles ([ADR 17](docs/adr/0017-repository-data-and-state.md) item 7) |
 | `.claude-plugin/` | The marketplace catalogue `marketplace.json`, which `cech build` generates |
 | `checks/` | Public tiers of the term check; the private tier lives outside git |
-| `cli/` | The `cech` CLI, Go module `github.com/TrialAndTemper/cech/cli`: `cmd/cech` for `main`, `internal/` for the rest, golden files and fixture marketplaces in `testdata/`, linter settings in `.golangci.yml`; `internal/marketplace/skill-fields.toml` pins the Agent Skills fields for `cech validate` |
+| `cli/` | The `cech` CLI, Go module `github.com/TrialAndTemper/cech/cli`: `cmd/cech` for `main`, `internal/` for the rest, including the release program `internal/release` that `mise run release:cli` runs and `cech` does not ship, golden files and fixture marketplaces in `testdata/`, linter settings in `.golangci.yml`; `internal/marketplace/skill-fields.toml` pins the Agent Skills fields for `cech validate` |
 | `test/` | bats suites for the scripts and tasks; a script change adds the cases, and the hand checks in the pull request, that [CONTRIBUTING.md](CONTRIBUTING.md#writing) asks for |
 | `mise.toml` | Exact tool pins, every task, and the install hook that turns the git hooks on; the single entry point for the gates |
 | `mise.lock` | Downloads and checksums for each pin and platform, or only the version of a pin built from source, written by `mise lock` |
-| `.github/` | The CI workflow, the approval diff, vulnerability check and harness probe workflows, issue forms, pull request template, and the hand-written code owners file, which says who reviews which paths ([ADR 13](docs/adr/0013-attribution.md) item 4) |
+| `.github/` | The CI workflow, the approval diff, vulnerability check and harness probe workflows, git-cliff's settings for release notes in `cliff.toml`, issue forms, pull request template, and the hand-written code owners file, which says who reviews which paths ([ADR 13](docs/adr/0013-attribution.md) item 4) |
 | `.rumdl.toml` | Markdown lint and format settings: sentence per line, no line limit; leaves out eval recordings and routing rows, and lets eval prompts start without a heading |
 | `lychee.toml` | Link check settings: file types, hidden files, and the paths left out (`.git/`, eval recordings) |
 | `.shellcheckrc` | shellcheck settings for every shell file |
 | `.editorconfig` | Encoding, indentation and the shfmt dialect per path; leaves build fixtures and eval recordings as written |
 | `.gitattributes` | LF line endings for every text file, which the scripts need on Windows |
-| `.gitignore` | Keeps private notes, local overrides, tool caches and eval run results out of git |
+| `.gitignore` | Keeps private notes, local overrides, tool caches, eval run results and release archives out of git |
 | `README.md` | What CECH is and its status; no install steps until there is something to install |
 | `CONTRIBUTING.md` | The full contributor rules this file routes to |
 | `SECURITY.md` | How to report a vulnerability privately |
