@@ -38,11 +38,10 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 FROM docker.io/library/debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 
 # tinyproxy is the allowlist proxy, from tinyproxy-bin, which leaves out
-# the service and its log rotation, and socat forwards the OTLP port
-# from the internal network to the host; cech eval writes the config of
-# each. apt reaches the snapshot over http, since the image has no CA
-# certificates yet, and checks the Release file's signature instead;
-# the grep fails the build if a source was left unpinned.
+# the service and its log rotation; cech eval writes its config. apt
+# reaches the snapshot over http, since the image has no CA certificates
+# yet, and checks the Release file's signature instead; the grep fails
+# the build if a source was left unpinned.
 ARG SNAPSHOT=20261104T212339Z
 RUN sed -i \
     -e "s|^URIs: http://deb.debian.org/debian\$|URIs: http://snapshot.debian.org/archive/debian/${SNAPSHOT}|" \
@@ -51,11 +50,12 @@ RUN sed -i \
   && ! grep -q '^URIs: .*deb\.debian\.org' /etc/apt/sources.list.d/debian.sources \
   && apt-get -o Acquire::Check-Valid-Until=false update \
   && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
-    ca-certificates git socat tinyproxy-bin \
+    ca-certificates git tinyproxy-bin \
   && rm -rf /var/lib/apt/lists/*
 
-# Node.js runs Codex's launcher, and npm installs Claude Code at run
-# time; both come from the Node.js image, without its yarn and corepack.
+# Node.js runs Codex's launcher and cech eval's OTLP forwarder, and npm
+# installs Claude Code at run time; both come from the Node.js image,
+# without its yarn and corepack.
 COPY --from=harnesses /usr/local/bin/node /usr/local/bin/node
 COPY --from=harnesses /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 COPY --from=harnesses /opt/cech/node_modules /opt/cech/node_modules
