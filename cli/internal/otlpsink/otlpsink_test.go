@@ -17,6 +17,7 @@ import (
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -385,15 +386,12 @@ func TestCodexCapture(t *testing.T) {
 	sink := New()
 	srv := httptest.NewServer(sink)
 	defer srv.Close()
-	files, err := filepath.Glob(filepath.Join("testdata", "codex-0.171.0", "*.pb"))
+	files, err := filepath.Glob(filepath.Join("testdata", "codex-0.171.0", "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no capture: %v", err)
 	}
 	for _, f := range files {
-		body, rerr := os.ReadFile(f)
-		if rerr != nil {
-			t.Fatal(rerr)
-		}
+		body := readExport(t, f)
 		export(t, srv, "/codex-1/v1/logs", body)
 	}
 	got, err := sink.Run("codex-1")
@@ -415,15 +413,12 @@ func TestClaudeCodeCapture(t *testing.T) {
 	sink := New()
 	srv := httptest.NewServer(sink)
 	defer srv.Close()
-	files, err := filepath.Glob(filepath.Join("testdata", "claude-code-2.1.330", "*.pb"))
+	files, err := filepath.Glob(filepath.Join("testdata", "claude-code-2.1.330", "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no capture: %v", err)
 	}
 	for _, f := range files {
-		body, rerr := os.ReadFile(f)
-		if rerr != nil {
-			t.Fatal(rerr)
-		}
+		body := readExport(t, f)
 		export(t, srv, "/claude-1/v1/logs", body)
 	}
 	got, err := sink.Run("claude-1")
@@ -434,4 +429,23 @@ func TestClaudeCodeCapture(t *testing.T) {
 	if got.FirstInput == nil || *got.FirstInput != whole || whole < 1000 || got.CostUSD == nil || *got.CostUSD <= 0 {
 		t.Errorf("telemetry %+v; want one request whose input counts make the first input, and a cost", got)
 	}
+}
+
+// readExport reads an export kept as protojson, so a reviewer can read
+// it, and encodes it as the protobuf body the harness sent.
+func readExport(t *testing.T, name string) []byte {
+	t.Helper()
+	j, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req collogspb.ExportLogsServiceRequest
+	if err = protojson.Unmarshal(j, &req); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	body, err := proto.Marshal(&req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
 }
