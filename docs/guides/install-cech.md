@@ -3,7 +3,7 @@
 **Problem:** you need the `cech` command on your machine, a released version, without installing Go or mise.
 
 **Solution:** pick a release of the CLI, download its archive for your system and its `SHA256SUMS`, and check the archive against it before you unpack it.
-The check shows that the download is complete and matches the release's list; it does not show who published the release, since both files come from the same page.
+The check shows that the download is complete and matches the release's list; an optional check with the GitHub CLI also shows that the archive is a file of this repository's release.
 The archive holds `cech`, its licence and the licences of the code built into it.
 `cech version` then prints the version you picked.
 
@@ -51,6 +51,12 @@ awk -v f="${FILE}" '$2 == f' SHA256SUMS | shasum -a 256 -c
 ```
 
 Either prints the archive's name followed by `: OK`; if it does not, stop, and see [Read the result](#read-the-result).
+With the [GitHub CLI](https://cli.github.com/) signed in, you can also check the archive against the release's signed attestation:
+
+```sh
+gh release verify-asset "cli/v${VERSION}" "${FILE}" -R TrialAndTemper/cech
+```
+
 Unpack `cech` into a folder on your `PATH`, such as `~/.local/bin`:
 
 ```sh
@@ -84,6 +90,12 @@ if ($Got -eq $Want) { "${File}: OK" } else { throw "${File}: checksum does not m
 ```
 
 It prints the archive's name followed by `: OK`; if it throws instead, stop, and see [Read the result](#read-the-result).
+With the [GitHub CLI](https://cli.github.com/) signed in, you can also check the archive against the release's signed attestation:
+
+```powershell
+gh release verify-asset "cli/v$Version" $File -R TrialAndTemper/cech
+```
+
 Unpack it into a folder of its own and add that folder to your `PATH`, unless it is there from an earlier install.
 The commands edit your user `PATH` in the registry without expanding its entries, so that entries such as `%USERPROFILE%\...` keep working, then set and clear `CECH_INSTALL` so that Windows reads the change:
 
@@ -113,6 +125,7 @@ cech version
 - **It prints `cech X.Y.Z`:** the version you picked is installed.
 - **The check says `FAILED`, or the PowerShell check throws:** the download is damaged or is not the released file.
   Delete it, download it again, and if it still fails, do not run it; report it as [SECURITY.md](../../SECURITY.md) says.
+- **`gh release verify-asset` says `Verification succeeded!`:** the archive is a file of that release; if it says anything else, treat it as a failed check.
 - **`curl` says `error: 404`, or PowerShell says `404 (Not Found)`:** no release has that file; check the version, system and architecture you set.
 - **`sha256sum` or `shasum` says it found no properly formatted lines, or PowerShell says `SHA256SUMS has no line`:** the file name does not match a line in `SHA256SUMS`; check the version, system and architecture you set.
 - **`cech: command not found`, or Windows does not know `cech`:** its folder is not on your `PATH`.
