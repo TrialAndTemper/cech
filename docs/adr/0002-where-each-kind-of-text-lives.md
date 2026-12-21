@@ -21,7 +21,8 @@ A change also needs a place for its rules before the code exists, for its test p
 3. **A change's working material** is in `changes/YYYY-MM-DD-short-title/`, written by people and agents alike.
    - A change to behaviour that a reference page describes edits that page, and the edit is its spec.
    - Any other rule a change adds, such as how a gate behaves or what a command not yet built must do, gets a spec in the folder, reviewed before or with the code.
-   - The folder records the test that covers each rule, and may hold briefs, research and spike results.
+   - A spec says what each rule does, not which test checks it; a test written for a rule names it.
+   - The folder may hold briefs, research and spike results.
    - An ADR states each finding it rests on in one sentence, with its date and the versions checked; the steps and raw results stay in the research.
    - Once a test, or a recorded check by hand, covers every rule, the folder moves to `changes/done/`, where only typos and links change.
 4. An ADR, a reference page or a guide never links into `changes/`, since its folders move; it states what it rests on in its own words.
@@ -49,6 +50,8 @@ A change also needs a place for its rules before the code exists, for its test p
 - **Change folders in `docs/`:** finished specs that no longer match the code would sit beside the current documents.
 - **A hidden folder for agents' material only:** people doing the same work by hand would not see it as theirs.
 - **Folders by kind of note:** spreads one change over several places.
+- **Specs that name their tests:** tests change while the rule stays, so the spec falls behind.
+- **A gate that checks the citations:** costs more than it saves while folders are few.
 - **Finished specs deleted:** the intent behind a changed test is lost.
 - **Finished specs kept current:** needs repeated checks against the code; the reference holds what must stay current.
 - **One merged system specification:** merging loses rules, and parallel changes clash.
