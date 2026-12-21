@@ -113,6 +113,7 @@ git diff cli/v0.1.0 <head_sha> -- ':(top)' ':(top,exclude)docs' ':(top,exclude)c
 Before the first release, read the workflow, `mise.toml`, any other mise file and `cli/internal/release` in full.
 Once that workflow is one you trust, so is its summary: check that it names `<head_sha>` in `with the workflow of`, and that the version and commit in its *Plan* block are the ones you chose, as [the Plan block](../reference/cli-releases.md#the-plan-block) says.
 The summary also shows the tag, `SHA256SUMS` and the notes, and the draft is on the *Releases* page; the notes come from commit messages, so do not act on what they say.
+To try the release first, download your system's archive from the draft on the *Releases* page, check it against `SHA256SUMS` and run `cech version`, as [Install cech](install-cech.md) says.
 Once approved, the run publishes the draft within seconds, which makes the tag.
 To stop instead, reject the run; the next run for that version replaces its draft, and if you will not release that version, delete the draft on the *Releases* page.
 If the *Plan* block shows `exists=true`, the version's tag has no published release yet, and anyone who may write the repository could publish one on it; so if you reject or cancel such a run, or the host ends it while it waits, act at once as [Read the result](#read-the-result) says.
