@@ -2,7 +2,7 @@
 
 Implemented 2026-12-14; not maintained: the code and its tests are current.
 
-A workflow that tags `cli/vX.Y.Z` on the newest commit of `main` and publishes `cech` for Linux, macOS and Windows with checksums, so users install a release without Go ([issue 117](https://github.com/TrialAndTemper/cech/issues/117), [ADR 29](../../../docs/adr/0029-releasing-the-cech-cli.md)).
+A workflow that builds `cech` for Linux, macOS and Windows from the newest commit of `main`, makes a draft release with the archives, checksums and notes, and, once a maintainer has checked the draft and approved, publishes it, which tags `cli/vX.Y.Z`, so users install a release without Go ([issue 117](https://github.com/TrialAndTemper/cech/issues/117), [ADR 29](../../../docs/adr/0029-releasing-the-cech-cli.md)).
 
 [CLI releases](../../../docs/reference/cli-releases.md) states each rule below in full; the criteria cite it and add how each is tested.
 The tests named here are in `cli/internal/release/`.
