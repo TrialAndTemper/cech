@@ -29,7 +29,9 @@ var ErrNoEnd = errors.New("the trace has no last line: no result line on claude-
 // keeps (the evals reference, Recordings), and scrubs it as a recording
 // must be, so the run can be graded by the same code as a recording and
 // attached to a release (eval-runs spec criteria 11 and 26). Lines,
-// keys and blocks a recording leaves out are dropped.
+// keys and blocks a recording leaves out are dropped. Both harnesses
+// write only JSON objects, one to a line, so a line that is not one is
+// an error, which makes the run one that errors.
 func Trim(harness string, raw []byte) ([]byte, error) {
 	keep := trimClaudeLine
 	last := "result"
@@ -40,13 +42,18 @@ func Trim(harness string, raw []byte) ([]byte, error) {
 	ended := false
 	sc := bufio.NewScanner(bytes.NewReader(raw))
 	sc.Buffer(make([]byte, 0, 64*1024), 64*1024*1024)
+	n := 0
 	for sc.Scan() {
+		n++
 		if ended {
 			break
 		}
-		var obj map[string]any
-		if json.Unmarshal(sc.Bytes(), &obj) != nil {
+		if len(bytes.TrimSpace(sc.Bytes())) == 0 {
 			continue
+		}
+		var obj map[string]any
+		if err := json.Unmarshal(sc.Bytes(), &obj); err != nil {
+			return out.Bytes(), fmt.Errorf("line %d of the trace is not a JSON object, so the output broke: %w", n, err)
 		}
 		typ, _ := obj["type"].(string)
 		kept, ok := keep(typ, obj)

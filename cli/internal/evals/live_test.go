@@ -67,6 +67,23 @@ func TestTrimNeedsTheLastLine(t *testing.T) {
 	}
 }
 
+// TestTrimNeedsJSON checks that a line of output that is not JSON is an
+// error naming it, and not left out, while a blank line is skipped.
+func TestTrimNeedsJSON(t *testing.T) {
+	for _, h := range harnesses {
+		raw, err := os.ReadFile("testdata/raw/" + h + ".jsonl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Trim(h, append([]byte("\n"), raw...)); err != nil {
+			t.Errorf("%s: Trim with a blank first line: %v; want it skipped", h, err)
+		}
+		if _, err := Trim(h, append([]byte("{\"type\": \n"), raw...)); err == nil || !strings.Contains(err.Error(), "line 1 ") {
+			t.Errorf("%s: Trim with a broken first line: %v; want an error naming line 1", h, err)
+		}
+	}
+}
+
 // TestScrub checks that a local path is put under the home placeholder,
 // and that the placeholders stay as they are.
 func TestScrub(t *testing.T) {
