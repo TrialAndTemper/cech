@@ -140,22 +140,27 @@ func trimCodexLine(typ string, obj map[string]any) (map[string]any, bool) {
 	return nil, false
 }
 
-// scrubs maps each local path prefix to the placeholder that stands for
-// it in a run's container, where the home is /cech/home: anything a run
-// writes under /tmp/ or a home folder is written under that home.
-var scrubs = strings.NewReplacer(
-	"/home/", placeholderHome+"/",
-	"/Users/", placeholderHome+"/",
-	"/private/", placeholderHome+"/private/",
-	"/var/folders/", placeholderHome+"/var/folders/",
-	"/tmp/", placeholderHome+"/tmp/",
-)
+// scrubPrefixes pairs each prefix the recording check flags as local
+// (localPaths) with where it goes under the home placeholder. A run's
+// container mounts its workspace, plugin and home at the placeholders,
+// but a harness in it still writes its temporary files under the
+// container's own /tmp/, which the check cannot tell from a host's; the
+// other prefixes cover a harness that echoes a path from elsewhere.
+var scrubPrefixes = []string{
+	"/home/", placeholderHome + "/",
+	"/Users/", placeholderHome + "/",
+	"/private/", placeholderHome + "/private/",
+	"/var/folders/", placeholderHome + "/var/folders/",
+	"/tmp/", placeholderHome + "/tmp/",
+}
+
+var scrubs = strings.NewReplacer(scrubPrefixes...)
 
 // Scrub rewrites every string in v that holds a local path, so a run's
-// trace passes the check of the evals reference that recordings pass.
-// A run's container mounts its workspace, plugin and home at the
-// placeholders, so most paths need nothing; the rest are put under the
-// home placeholder.
+// trace, which becomes a recording, passes the recording check of the
+// evals reference: a recording may hold no local path. Each local path
+// prefix is put under the home placeholder (scrubPrefixes), and a string
+// still local after that is replaced whole.
 func Scrub(v any) any {
 	switch v := v.(type) {
 	case string:

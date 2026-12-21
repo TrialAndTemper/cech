@@ -106,6 +106,18 @@ func TestScrub(t *testing.T) {
 	}
 }
 
+// TestScrubCoversTheCheck checks that Scrub rewrites every prefix the
+// recording check flags, so a prefix added to the check is not quietly
+// replaced whole.
+func TestScrubCoversTheCheck(t *testing.T) {
+	for _, p := range localPaths {
+		in := p + "x/a"
+		if got, _ := Scrub(in).(string); got == "[path removed]" || localPath(got) {
+			t.Errorf("Scrub(%q) = %q; want it put under the home placeholder", in, got)
+		}
+	}
+}
+
 func runFS(t *testing.T, h, caseToml, commitMsg string) fstest.MapFS {
 	t.Helper()
 	fsys := fstest.MapFS{
