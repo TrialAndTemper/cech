@@ -8,7 +8,8 @@
 # repository, which serves as the remote: an approved head, then a
 # current head made from it, and checks the diff comment the script
 # writes. The names match the criteria in
-# changes/done/2026-11-16-approval-diff/spec.md.
+# changes/done/2026-11-16-approval-diff/spec.md and
+# changes/2026-12-21-approval-diff-size/spec.md.
 #
 # Requires: bats (version in mise.toml), git >= 2.40, and what
 # approval-diff requires.
@@ -141,9 +142,11 @@ assert_smaller() {
 
 # Guards a diff that shows the squash or the new base as changes, or
 # that GitHub does not colour: the range-diff's own - and + must start
-# each changed line, with each commit's header as a hunk header.
+# each changed line, with each changed commit's header as a hunk
+# header; and a section that does not name every commit or give the
+# commands that show the whole range-diff.
 @test "changed line" {
-  local approved head base
+  local approved head base from
   branch_with_fixup
   approved=$(g rev-parse pr)
   main_moves
@@ -162,11 +165,18 @@ assert_smaller() {
   assert_comment_has "@maint approved ${approved:0:12}; the head is now ${head:0:12}"
   assert_comment_has "replayed onto the current base"
   assert_comment_line "<details open>"
+  assert_comment_line "Commits since the approval: 1 changed, 1 unchanged."
+  assert_comment_line "!    2  +1 -1        feat: add b"
+  assert_comment_line "Unchanged: 1."
+  assert_comment_line "<summary><code>! 2 feat: add b</code> +1 -1</summary>"
   assert_comment_line '```diff'
   assert_comment_line "-+bee"
   assert_comment_line "++bees"
   run grep -c '^@@ [0-9]*: .* @@$' "${OUT}/body.md"
-  assert_output_is 2
+  assert_output_is 1
+  assert_comment_line "git fetch origin ${approved} ${head}"
+  from=$(g merge-base "${approved}" main~1)
+  assert_comment_line "git range-diff ${from}..${approved} ${base}..${head}"
 }
 
 # Guards a comment that shows a fixup pushed after the dismissal as a
@@ -382,8 +392,8 @@ assert_smaller() {
 }
 
 # Guards a fence that a run of backticks in the diff closes early, and
-# a comment longer than GitHub takes.
-@test "backticks in the diff do not close the block, and a long comment is cut" {
+# a commit too long to show that cuts the comment or hides its files.
+@test "backticks in the diff do not close the block, and a long commit shows its files" {
   g checkout -q -b pr main
   put b.txt '``````' "feat: add b"
   review maint DISMISSED_APPROVAL pr
@@ -392,16 +402,120 @@ assert_smaller() {
   run_diff
   assert_status 0
   assert_comment_line '```````diff'
-  # A diff too long for one comment is cut, and the comment says so.
   awk 'BEGIN { for (i = 0; i < 4000; i++) printf "line %d of a long file\n", i }' > "${REPO}/b.txt"
   g add b.txt
   g commit -q --amend --no-edit
   run_diff
   assert_status 0
-  assert_comment_has "The comment is cut here"
-  # The cut closes the code block and the section before its note.
-  assert_comment_line '```````'
-  assert_comment_line '</details>'
+  assert_comment_has "+4000 -1, too long to show here"
+  assert_comment_line "+4000 -1     b.txt (new)"
+  refute_comment_has "line 3999 of a long file"
+  refute_comment_has "is cut here"
+  assert_smaller "${OUT}/body.md" 65536
+}
+
+# Guards a comment that stops at the first commit too long to show, so
+# the commits after it are never named or shown.
+@test "a commit too long to show does not hide the next" {
+  local approved
+  g checkout -q -b pr main
+  awk 'BEGIN { for (i = 0; i < 600; i++) printf "line %d\n", i }' > "${REPO}/big.txt"
+  g add big.txt
+  g commit -q -m "feat: add big"
+  put b.txt "bee" "feat: add b"
+  approved=$(g rev-parse pr)
+  g reset -q --hard main
+  awk 'BEGIN { for (i = 0; i < 600; i++) printf "LINE %d\n", i }' > "${REPO}/big.txt"
+  g add big.txt
+  g commit -q -m "feat: add big"
+  put b.txt "bees" "feat: add b"
+  review maint DISMISSED_APPROVAL "${approved}"
+  run_diff
+  assert_status 0
+  assert_comment_line "<summary><code>! 1 feat: add big</code> +600 -600, too long to show here</summary>"
+  assert_comment_line "+600 -600    big.txt (new)"
+  assert_comment_line "<summary><code>! 2 feat: add b</code> +1 -1</summary>"
+  assert_comment_line "++bees"
+}
+
+# Guards headers that GitHub does not colour once range-diff pads the
+# commit numbers, from ten commits on.
+@test "ten commits or more keep their headers coloured" {
+  local i approved
+  g checkout -q -b pr main
+  for i in 1 2 3 4 5 6 7 8 9 10 11; do put "f${i}.txt" "${i}" "feat: add f${i}"; done
+  approved=$(g rev-parse pr)
+  put f2.txt "two" "fixup! feat: add f2"
+  review maint DISMISSED_APPROVAL "${approved}"
+  run_diff
+  assert_status 0
+  assert_comment_line "!    2  +1 -1        feat: add f2"
+  run grep -c '^@@ 2: *[0-9a-f]* ! *2: *[0-9a-f]* feat: add f2 @@$' "${OUT}/body.md"
+  assert_output_is 1
+}
+
+# Guards a commit subject that GitHub renders as markup, or in which it
+# links a mention, outside a code block.
+@test "a subject in a summary is shown as text" {
+  local subject
+  subject='feat: <b>@maint</b> & #1'
+  g checkout -q -b pr main
+  put b.txt "bee" "${subject}"
+  review maint DISMISSED_APPROVAL pr
+  g reset -q --hard main
+  put b.txt "bees" "${subject}"
+  run_diff
+  assert_status 0
+  assert_comment_line "<summary><code>! 1 feat: &lt;b&gt;@maint&lt;/b&gt; &amp; #1</code> +1 -1</summary>"
+}
+
+# Guards older sections that crowd out the newest one's patches, and
+# lists too long for one comment.
+@test "older sections list their commits only, and long lists fit" {
+  local i long approved
+  long=$(awk 'BEGIN { for (i = 0; i < 1000; i++) printf "word " }')
+  g checkout -q -b pr main
+  for i in 1 2 3; do put "f${i}.txt" "a" "feat: add f${i}"; done
+  approved=$(g rev-parse pr)
+  g reset -q --hard main
+  for i in 1 2 3; do put "f${i}.txt" "b" "feat: add f${i}"; done
+  review older DISMISSED_APPROVAL "${approved}"
+  review newer DISMISSED_APPROVAL "${approved}"
+  run_diff
+  assert_status 0
+  run grep -c '^```diff$' "${OUT}/body.md"
+  assert_output_is 3
+  run grep -c '^!    3  +1 -1        feat: add f3$' "${OUT}/body.md"
+  assert_output_is 2
+  # Lists longer than the comment leave out the older sections first,
+  # then cut the newest list.
+  g reset -q --hard main
+  for i in $(seq 1 10); do put "f${i}.txt" "a" "feat: ${i} ${long}"; done
+  approved=$(g rev-parse pr)
+  g reset -q --hard main
+  for i in $(seq 1 10); do put "f${i}.txt" "b" "feat: ${i} ${long}"; done
+  : > "${BATS_TEST_TMPDIR}/reviews"
+  : > "${BATS_TEST_TMPDIR}/dismissed"
+  review older DISMISSED_APPROVAL "${approved}"
+  review newer DISMISSED_APPROVAL "${approved}"
+  run_diff
+  assert_status 0
+  assert_comment_has "@newer approved"
+  refute_comment_has "@older approved"
+  assert_comment_has "Older dismissed approvals are left out"
+  assert_smaller "${OUT}/body.md" 65536
+  g reset -q --hard main
+  for i in $(seq 1 15); do put "f${i}.txt" "a" "feat: ${i} ${long}"; done
+  approved=$(g rev-parse pr)
+  g reset -q --hard main
+  for i in $(seq 1 15); do put "f${i}.txt" "b" "feat: ${i} ${long}"; done
+  : > "${BATS_TEST_TMPDIR}/reviews"
+  : > "${BATS_TEST_TMPDIR}/dismissed"
+  review maint DISMISSED_APPROVAL "${approved}"
+  run_diff
+  assert_status 0
+  assert_comment_has "The list is cut here"
+  assert_comment_has "git range-diff"
   assert_smaller "${OUT}/body.md" 65536
 }
 
