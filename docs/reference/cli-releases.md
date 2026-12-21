@@ -36,7 +36,7 @@ Its jobs:
    If the version's tag already points to the commit, **plan** skips the checks that the commit is `main`'s newest and the run's own, and ignores releases above the version, so a run can finish that version after `main` moves on.
    Its summary on the run's page shows the version, tag and commit it checked, who started the run, and the commit whose workflow the run follows.
 2. After **plan**, three jobs run side by side:
-   - **gates** runs `check:os` on the commit on Linux, macOS and Windows, as CI does, without the commits gate; its licence check covers the modules built for those three runners, Linux and Windows on amd64 and macOS on arm64;
+   - **gates** runs `check:os` on the commit on Linux, macOS and Windows, as CI does, without the commits gate; its licence check covers the modules built for every release target;
    - **vuln** runs `mise run vuln` on the commit, for the Linux build, and a known vulnerability fails it;
    - **build** builds every archive on Linux and writes the notes; its summary shows `SHA256SUMS` and the notes.
 3. **rebuild** builds the archives again on Windows, which must give a byte-identical `SHA256SUMS`.
