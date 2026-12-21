@@ -6,6 +6,10 @@
 
 Closes #
 
+## Decisions and deviations
+
+<!-- So that reviewers know where to start, say what this pull request decides, such as an option, a rule or a criterion, and what it does differently from the issue, ADRs or spec it follows; write `Nothing` if it does neither. -->
+
 ## Checklist
 
 - [ ] Each commit is one logical change with a Conventional Commits header and a `Signed-off-by:` trailer (see Commits in [CONTRIBUTING](https://github.com/TrialAndTemper/cech/blob/main/CONTRIBUTING.md)).
