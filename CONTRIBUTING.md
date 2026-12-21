@@ -252,6 +252,7 @@ A vulnerability report itself goes through [SECURITY.md](SECURITY.md), not an is
 
 - While a pull request is in review, its author and reviewers push only small fixes to it, such as a typo, a broken link or a failing gate.
   A change to what the pull request decides, such as a different option, a new rule or a dropped criterion, starts as a review comment and is pushed only once a maintainer agrees in the thread; a maintainer decides such a change on their own.
+- Where a pull request needs an ADR or a spec ([Before you start](#before-you-start)), its reviewers judge the ADR or spec before the code; in any pull request, they leave to the gates what the gates check.
 - After the reviewers approve, fold the fixups in, rebasing if `main` moved:
 
   ```sh
