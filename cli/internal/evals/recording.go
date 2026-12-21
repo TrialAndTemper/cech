@@ -95,8 +95,9 @@ func wordByte(b byte) bool {
 
 // readRecording reads the recording folder dir of a run on harness. It
 // returns every problem it finds; a recording with problems is not
-// graded. Besides the recording's own files, the folder may hold the
-// names in also.
+// graded. The parameter also names files the folder may hold besides
+// the recording's own, such as the result files cech eval writes beside
+// a live run's recording; any other file is a problem.
 func readRecording(fsys fs.FS, dir, harness string, also ...string) (*recording, []Finding, error) {
 	r := &recording{harness: harness, files: map[string]string{}, results: map[string]bool{}}
 	var finds []Finding
