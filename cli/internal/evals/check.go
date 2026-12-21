@@ -834,5 +834,8 @@ func (c *checker) checkReports(dir string, d fs.DirEntry) {
 	}
 }
 
-// commitID is a full git commit id, in SHA-1 or SHA-256.
+// commitID is a full git commit id, in SHA-1 or SHA-256. It takes only
+// lowercase: cech eval names a report from git's output, which is
+// lowercase, and taking uppercase too would let two files name one
+// commit, which clash on a file system that ignores case.
 var commitID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
