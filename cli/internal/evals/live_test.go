@@ -8,43 +8,15 @@ import (
 	"testing/fstest"
 )
 
-const skillMD = "---\nname: cech-example\ndescription: Use when writing a commit message. Ends it with the project's Change-Kind trailer.\n---\n\n# Commit trailer\n"
-
-const contentCase = `family = "content"
-expect = "better"
-claim = "A commit message ends with a Change-Kind trailer."
-
-[[graders]]
-name = "reply-trailer"
-type = "regex"
-pattern = 'Change-Kind: fix\s*$'
-
-[[graders]]
-name = "file-written"
-type = "file_exists"
-path = "COMMIT_MSG"
-
-[recordings.claude-code]
-pass = ["a"]
-fail = ["b"]
-
-[recordings.codex]
-pass = ["a"]
-fail = ["b"]
-`
-
-const triggerCase = `family = "trigger"
-expect = "load"
-difficulty = "easy"
-
-[recordings.claude-code]
-pass = ["a"]
-fail = ["b"]
-
-[recordings.codex]
-pass = ["a"]
-fail = ["b"]
-`
+// fixture reads the file name in testdata/live.
+func fixture(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/live/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
 
 func trimmed(t *testing.T, harness string) []byte {
 	t.Helper()
@@ -120,7 +92,7 @@ func TestScrub(t *testing.T) {
 func runFS(t *testing.T, h, caseToml, commitMsg string) fstest.MapFS {
 	t.Helper()
 	fsys := fstest.MapFS{
-		"plugins/writing/cech-example/skills/cech-example/SKILL.md": {Data: []byte(skillMD)},
+		"plugins/writing/cech-example/skills/cech-example/SKILL.md": {Data: []byte(fixture(t, "SKILL.md"))},
 		"evals/writing/cech-example/c/cech.toml":                    {Data: []byte(caseToml)},
 		"run/trace.jsonl":                                           {Data: trimmed(t, h)},
 	}
@@ -138,15 +110,15 @@ func TestGradeRun(t *testing.T) {
 	skill := "plugins/writing/cech-example/skills/cech-example/SKILL.md"
 	for _, h := range harnesses {
 		t.Run(h, func(t *testing.T) {
-			v, err := GradeRun(runFS(t, h, contentCase, "Fix paging\n\nChange-Kind: fix\n"), skill, "cech-example", "evals/writing/cech-example/c", "run", h)
+			v, err := GradeRun(runFS(t, h, fixture(t, "content.toml"), "Fix paging\n\nChange-Kind: fix\n"), skill, "cech-example", "evals/writing/cech-example/c", "run", h)
 			if err != nil || !v.Pass {
 				t.Errorf("with COMMIT_MSG: %+v, %v; want a pass", v, err)
 			}
-			v, err = GradeRun(runFS(t, h, contentCase, ""), skill, "cech-example", "evals/writing/cech-example/c", "run", h)
+			v, err = GradeRun(runFS(t, h, fixture(t, "content.toml"), ""), skill, "cech-example", "evals/writing/cech-example/c", "run", h)
 			if err != nil || v.Pass || len(v.Failed) != 1 || v.Failed[0] != "file-written" {
 				t.Errorf("without COMMIT_MSG: %+v, %v; want file-written failed", v, err)
 			}
-			v, err = GradeRun(runFS(t, h, triggerCase, ""), skill, "cech-example", "evals/writing/cech-example/c", "run", h)
+			v, err = GradeRun(runFS(t, h, fixture(t, "trigger.toml"), ""), skill, "cech-example", "evals/writing/cech-example/c", "run", h)
 			if err != nil || !v.Pass {
 				t.Errorf("trigger: %+v, %v; want the skill loaded", v, err)
 			}
@@ -159,7 +131,7 @@ func TestGradeRun(t *testing.T) {
 // and that any other file still makes it a recording with a problem.
 func TestGradeRunResultFiles(t *testing.T) {
 	skill := "plugins/writing/cech-example/skills/cech-example/SKILL.md"
-	fsys := runFS(t, harnessClaude, contentCase, "Fix paging\n\nChange-Kind: fix\n")
+	fsys := runFS(t, harnessClaude, fixture(t, "content.toml"), "Fix paging\n\nChange-Kind: fix\n")
 	for _, name := range ResultFiles {
 		fsys["run/"+name] = &fstest.MapFile{Data: []byte("{}\n")}
 	}
@@ -175,7 +147,7 @@ func TestGradeRunResultFiles(t *testing.T) {
 // TestGradeRunBadCase checks that a case the reference rejects cannot
 // grade a run.
 func TestGradeRunBadCase(t *testing.T) {
-	bad := strings.Replace(contentCase, `type = "regex"`, `type = "regexx"`, 1)
+	bad := strings.Replace(fixture(t, "content.toml"), `type = "regex"`, `type = "regexx"`, 1)
 	_, err := GradeRun(runFS(t, harnessClaude, bad, ""), "plugins/writing/cech-example/skills/cech-example/SKILL.md", "cech-example", "evals/writing/cech-example/c", "run", harnessClaude)
 	if err == nil || !strings.Contains(err.Error(), "regexx") {
 		t.Errorf("GradeRun of a bad case: %v; want an error naming the grader", err)
