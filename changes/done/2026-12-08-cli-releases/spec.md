@@ -59,16 +59,17 @@ The checks by hand of the host settings ran in five probes, which [probes.md](pr
 
 ### Installing
 
-17. [Install cech](../../../docs/guides/install-cech.md) takes a user on Linux, macOS and Windows from picking a version to `cech version`, checking the archive against `SHA256SUMS` before it is unpacked; and [Write a plugin's evals](../../../docs/guides/plugin-evals.md) points to it, and offers `go install …@latest` for the time before the first release.
+17. [Install cech](../../../docs/guides/install-cech.md) takes a user on Linux, macOS and Windows from picking a version to `cech version`, checking the archive against `SHA256SUMS` before it is unpacked, and optionally against the release's attestation with `gh release verify-asset`; and [Write a plugin's evals](../../../docs/guides/plugin-evals.md) points to it, and offers `go install …@latest` for the time before the first release.
     Test: by hand: in the first probe, a workflow ran the guide's blocks as written, with only the repository changed, against `cech 0.1.0` on GitHub's runners for all six systems and architectures: each check printed `OK`, `cech version` printed `cech 0.1.0`, the macOS binary had no quarantine flag, and `sha256sum`, `shasum` and the PowerShell check each refused the archive once a byte was added.
     In the second probe, the same workflow ran the guide against `cech 0.2.0`, with the same results; in the third, it ran the guide as it then was against `cech 0.2.0`, with the same results, and on Windows a user `PATH` entry written as `%USERPROFILE%\probe-bin` stayed unexpanded, `PATH` stayed `REG_EXPAND_SZ`, and running the step again added no second entry; on 2026-12-13, the guide as it then was passed on all six again, against `cech 0.2.0` in the fourth probe's repository, and each check also refused an archive that `SHA256SUMS` has no line for; on 2026-12-14 the unpack block for Linux and macOS changed to extract with `tar -C` into the folder, which ran on Linux only, also with a folder named `cech` in the working directory, which it left alone.
+    The attestation check was added after the probes: on 2026-12-21, GitHub CLI 2.86.0, signed in, verified a file of another public repository's immutable release with `gh release verify-asset`, exited 1 once a byte was added, and refused to run signed out.
     The evals guide's change: its diff, read in review.
 
 ## Out of scope
 
 - Package managers such as Homebrew and winget.
 - Telling users about a newer release.
-- Signed binaries and provenance attestations.
+- Signed binaries and build provenance attestations.
 - The catalogue's release workflow, which can reuse `.github/cliff.toml` per plugin folder.
 - Revisiting the MIT licence's missing patent grant, which [ADR 3](../../../docs/adr/0003-licence-and-contributions.md) item 1 asks for before the first CLI release; the release guide holds the first release until then.
 - Removing the evals guide's `go install …@latest` fallback and changing the README's line that there is nothing to install, a change that follows the first release.
