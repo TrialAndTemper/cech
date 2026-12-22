@@ -39,8 +39,8 @@ The checks by hand of the host settings ran in five probes, which [probes.md](pr
     Test: `TestChecksums` and `TestBuild`; by hand: on 2026-12-08, both commands passed on that build's Linux archive, and failed once a byte was added.
 12. IF the checkout has changes or untracked files, or the output folder is not empty, THEN `build` exits 1 and writes no archive.
     Test: `TestBuildRefuses`.
-13. Two builds of one commit with the same Go give the same bytes, and `build --expect FILE` exits 1, naming the lines that differ, unless its `SHA256SUMS` is the same as that file; the **rebuild** and **draft** jobs build with `--expect` and the **build** job's `SHA256SUMS`.
-    Test: `TestArchivesAreStable` and `TestBuildExpect`, which also reads a relative `--expect` from the repository root; the jobs' commands, read in review; by hand: on 2026-12-08, two builds of one commit on Linux gave the same `SHA256SUMS`; the **rebuild** job's Windows build matched the Linux one in each run of the first three probes, and in the fourth, whose archives hold Go's licence from each runner's own Go.
+13. Two builds of one commit with the same Go give the same bytes, and `build --expect FILE` exits 1, naming the lines that differ, unless its `SHA256SUMS` is the same as that file; the **draft** job builds with `--expect` and the **build** job's `SHA256SUMS`.
+    Test: `TestArchivesAreStable` and `TestBuildExpect`, which also reads a relative `--expect` from the repository root; the jobs' commands, read in review; by hand: on 2026-12-08, two builds of one commit on Linux gave the same `SHA256SUMS`; the Windows build of a **rebuild** job, which the workflow then had, matched the Linux one in each run of the first three probes, and in the fourth, whose archives hold Go's licence from each runner's own Go.
 
 ### Tagging and publishing
 
