@@ -181,9 +181,8 @@ jobs:
         run: mise run vuln
 
   # Builds every archive and writes the notes on Linux, before anything
-  # is tagged, in a job that can write nothing. The draft job builds
-  # the archives again and must get the same SHA256SUMS, so no archive
-  # passes between jobs.
+  # is tagged, in a job that can write nothing, and uploads the
+  # archives for the draft job, which checks them against SHA256SUMS.
   build:
     name: build
     needs: plan
@@ -247,19 +246,24 @@ jobs:
             cat "${RUNNER_TEMP}/notes.md"
           } >> "${GITHUB_STEP_SUMMARY}"
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archives
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          retention-days: 7
+
   # Makes the release as a draft before the tag exists, so that the
   # publish job makes the tag by publishing it: anyone who may write the
   # repository can publish a release on a tag that exists, and such a
-  # release would be public before this run could check it. It builds
-  # the archives again, checks them against the build job's sums, and
-  # uploads them with the build job's SHA256SUMS and notes, then checks
-  # that the draft holds exactly those files, by the SHA-256 digest the
-  # host keeps for each. It runs before the approval: a draft is not
-  # public, and the next run replaces one that a rejected run left. Its
-  # token may write releases while the commit's code builds; the commit
-  # is on main and passed the gates, in this run or in the run that made
-  # its tag, and mise-action does not put its token in the environment
-  # of later steps.
+  # release would be public before this run could check it. It
+  # downloads the build job's archives, checks them against the build
+  # job's sums, and uploads them with that SHA256SUMS and the notes,
+  # then checks that the draft holds exactly those files, by the SHA-256
+  # digest the host keeps for each. It runs before the approval: a draft
+  # is not public, and the next run replaces one that a rejected run
+  # left. It runs none of the commit's code, so its token, which may
+  # write releases, never meets it.
   draft:
     name: draft
     needs: [plan, gates, vuln, build]
@@ -278,23 +282,18 @@ jobs:
       id: ${{ steps.tagged.outputs.id || steps.draft.outputs.id }}
       published: ${{ steps.tagged.outputs.published || steps.draft.outputs.published }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          ref: ${{ needs.plan.outputs.commit }}
-          persist-credentials: false
+          name: archives
+          path: ${{ runner.temp }}/dist
 
-      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
-        with:
-          version: 2026.10.3
-          cache: false
-
-      - name: build and compare
+      - name: check the archives
         env:
-          VERSION: ${{ needs.plan.outputs.version }}
           SUMS: ${{ needs.build.outputs.sums }}
         run: |
           printf '%s\n' "${SUMS}" > "${RUNNER_TEMP}/SHA256SUMS.build"
-          mise run release:cli -- build --version "${VERSION}" --out "${RUNNER_TEMP}/dist" --expect "${RUNNER_TEMP}/SHA256SUMS.build"
+          cd "${RUNNER_TEMP}/dist"
+          sha256sum --check --strict "${RUNNER_TEMP}/SHA256SUMS.build"
 
       # want is each file's digest and name, as the host lists them;
       # the next step, publish and the check after it build want and

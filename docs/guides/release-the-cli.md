@@ -127,7 +127,7 @@ A new run waits until an earlier one ends, so reject or cancel a run that waits 
   Whatever the run's result, record and report it as [Report tampering](#report-tampering) says before you do anything else.
   If a release on the tag that is not this run's is published, delete that release and the version's drafts, not its tag, at once, and release the next version.
 - **plan fails:** its message names what it refused, as [CLI releases](../reference/cli-releases.md#the-release-workflow) lists; start again with a version or commit that fixes it.
-- **A gate fails, vuln lists a vulnerability, or draft says the build is not reproducible:** the commit cannot be released.
+- **A gate fails, vuln lists a vulnerability, or draft says an archive does not match `SHA256SUMS`:** the commit cannot be released.
   Open an issue with the message, fix the problem on `main`, and release a later commit; if the version's tag exists and no release on it is published, delete it as [Delete an unpublished tag](#delete-an-unpublished-tag) says, and give the later commit the next version.
   If vuln says `govulncheck failed`, it could not check, so act as the next entry says.
 - **Anything else fails, or the run is cancelled, rejected or ended by the host:** a job that no runner took up, a request to the host that failed or a stale run says nothing about the commit.
