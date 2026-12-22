@@ -40,7 +40,7 @@ Its jobs:
    - **vuln** runs `mise run vuln` on the commit, for the Linux build, and a known vulnerability fails it;
    - **build** builds every archive on Linux and writes the notes; its summary shows `SHA256SUMS` and the notes.
 3. **rebuild** builds the archives again on Windows, which must give a byte-identical `SHA256SUMS`.
-4. **draft** builds the archives a third time and checks them against the same `SHA256SUMS`.
+4. **draft** builds the archives again and checks them against the same `SHA256SUMS`.
    Before the tag exists, it deletes every draft of the version, whoever made it, and makes the release as a draft with the files and notes; if the tag was made since **plan** ran, as by a newer run of the same version, the run is stale and stops.
    It then checks that the draft holds exactly the files built, by the SHA-256 digest the host keeps for each, and that no file has a label.
 5. **publish** waits for a maintainer to approve the `release` environment, then, with a token of the release app that lasts an hour and can only write the repository's contents, in one step:
@@ -58,7 +58,7 @@ Its jobs:
    It stops at once if someone other than the person who started the run re-runs it, since the run's title and summary name who started it.
 
 Any failed check stops the run.
-**plan** runs the release program of `main`'s newest commit; **build**, **rebuild** and **draft** run the commit's release program and `.github/cliff.toml`.
+**plan** runs the release program of `main`'s newest commit; **build** and **draft** run the commit's release program and `.github/cliff.toml`.
 Anyone who may write the repository can re-run a run's jobs for 30 days after the run starts.
 Runs wait for each other: a run started while another runs waits for it, and a third cancels the second while it waits.
 

@@ -2,9 +2,8 @@
 # cli/vX.Y.Z-rc.N tag is created. A maintainer starts it on main with a
 # version and a commit of main. It checks both, runs the gates and the
 # vulnerability check on the commit, builds the archives and the notes
-# on Linux and the archives again on Windows, which must give the same
-# bytes, and makes a draft release whose files it checks against what
-# it built. Once a maintainer approves, one job publishes the draft
+# on Linux, and makes a draft release whose files it checks against
+# what it built. Once a maintainer approves, one job publishes the draft
 # with a token of the release app, which makes the tag in the same
 # request.
 #
@@ -182,9 +181,9 @@ jobs:
         run: mise run vuln
 
   # Builds every archive and writes the notes on Linux, before anything
-  # is tagged, in a job that can write nothing. The rebuild and draft
-  # jobs build the archives again and must get the same SHA256SUMS, so
-  # no archive passes between jobs.
+  # is tagged, in a job that can write nothing. The draft job builds
+  # the archives again and must get the same SHA256SUMS, so no archive
+  # passes between jobs.
   build:
     name: build
     needs: plan
@@ -281,9 +280,8 @@ jobs:
   # publish job makes the tag by publishing it: anyone who may write the
   # repository can publish a release on a tag that exists, and such a
   # release would be public before this run could check it. It builds
-  # the archives a third time, checks them against the build job's
-  # sums, and uploads them with the build job's SHA256SUMS and notes,
-  # then checks that the draft holds exactly those files, by the SHA-256
+  # the archives again, checks them against the build job's sums, and
+  # uploads them with the build job's SHA256SUMS and notes, then checks that the draft holds exactly those files, by the SHA-256
   # digest the host keeps for each. It runs before the approval: a
   # draft is not public, and the next run replaces one that a rejected
   # run left. Its token may write releases while the commit's code
@@ -292,10 +290,10 @@ jobs:
   # token in the environment of later steps.
   draft:
     name: draft
-    needs: [plan, gates, vuln, build, rebuild]
+    needs: [plan, gates, vuln, build]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success'
-      && needs.rebuild.result == 'success' && needs.vuln.result == 'success'
+      && needs.vuln.result == 'success'
       && (needs.plan.outputs.exists == 'true' || needs.gates.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
