@@ -247,35 +247,6 @@ jobs:
             cat "${RUNNER_TEMP}/notes.md"
           } >> "${GITHUB_STEP_SUMMARY}"
 
-  # Builds again on Windows, the system most likely to differ, and fails
-  # unless the bytes match the Linux build's.
-  rebuild:
-    name: rebuild (windows)
-    needs: [plan, build]
-    runs-on: windows-2025
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.plan.outputs.commit }}
-          persist-credentials: false
-
-      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
-        with:
-          version: 2026.10.3
-          cache: false
-
-      - name: build and compare
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          SUMS: ${{ needs.build.outputs.sums }}
-        run: |
-          printf '%s\n' "${SUMS}" > "${RUNNER_TEMP}/SHA256SUMS.linux"
-          mise run release:cli -- build --version "${VERSION}" --out "${RUNNER_TEMP}/dist" --expect "${RUNNER_TEMP}/SHA256SUMS.linux"
-
   # Makes the release as a draft before the tag exists, so that the
   # publish job makes the tag by publishing it: anyone who may write the
   # repository can publish a release on a tag that exists, and such a

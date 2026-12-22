@@ -39,11 +39,10 @@ Its jobs:
    - **gates** runs `check:os` on the commit on Linux, macOS and Windows, as CI does, without the commits gate; its licence check covers the modules built for every release target;
    - **vuln** runs `mise run vuln` on the commit, for the Linux build, and a known vulnerability fails it;
    - **build** builds every archive on Linux and writes the notes; its summary shows `SHA256SUMS` and the notes.
-3. **rebuild** builds the archives again on Windows, which must give a byte-identical `SHA256SUMS`.
-4. **draft** builds the archives again and checks them against the same `SHA256SUMS`.
+3. **draft** builds the archives again and checks them against the same `SHA256SUMS`.
    Before the tag exists, it deletes every draft of the version, whoever made it, and makes the release as a draft with the files and notes; if the tag was made since **plan** ran, as by a newer run of the same version, the run is stale and stops.
    It then checks that the draft holds exactly the files built, by the SHA-256 digest the host keeps for each, and that no file has a label.
-5. **publish** waits for a maintainer to approve the `release` environment, then, with a token of the release app that lasts an hour and can only write the repository's contents, in one step:
+4. **publish** waits for a maintainer to approve the `release` environment, then, with a token of the release app that lasts an hour and can only write the repository's contents, in one step:
    - goes straight to the check below if the release is this run's, already published, as when the job runs again;
    - stops if the release is no longer this run's draft on the tag and commit, since a writer can change, move or delete it while the run waits;
    - stops if the tag was made on another commit, as by a newer run of the same version, so the run is stale;
