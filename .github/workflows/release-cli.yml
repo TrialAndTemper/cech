@@ -252,13 +252,14 @@ jobs:
   # repository can publish a release on a tag that exists, and such a
   # release would be public before this run could check it. It builds
   # the archives again, checks them against the build job's sums, and
-  # uploads them with the build job's SHA256SUMS and notes, then checks that the draft holds exactly those files, by the SHA-256
-  # digest the host keeps for each. It runs before the approval: a
-  # draft is not public, and the next run replaces one that a rejected
-  # run left. Its token may write releases while the commit's code
-  # builds; the commit is on main and passed the gates, in this run or
-  # in the run that made its tag, and mise-action does not put its
-  # token in the environment of later steps.
+  # uploads them with the build job's SHA256SUMS and notes, then checks
+  # that the draft holds exactly those files, by the SHA-256 digest the
+  # host keeps for each. It runs before the approval: a draft is not
+  # public, and the next run replaces one that a rejected run left. Its
+  # token may write releases while the commit's code builds; the commit
+  # is on main and passed the gates, in this run or in the run that made
+  # its tag, and mise-action does not put its token in the environment
+  # of later steps.
   draft:
     name: draft
     needs: [plan, gates, vuln, build]
@@ -470,12 +471,12 @@ jobs:
 
   # Publishes the draft, which makes its tag in the same request. The
   # release environment holds the run for a maintainer's approval and
-  # gives the release app's key to the jobs that name it, only this
-  # one, which builds nothing and runs no program of the commit, only
-  # these steps, which come from the run's copy of this file. The app is the only actor the tag
-  # ruleset lets create cli/ tags, so no one can publish a release of
-  # the version before this job does, and the host refuses a second
-  # published release on a tag once this one is.
+  # gives the release app's key to the jobs that name it, only this one,
+  # which builds nothing and runs no program of the commit, only these
+  # steps, which come from the run's copy of this file. The app is the
+  # only actor the tag ruleset lets create cli/ tags, so no one can
+  # publish a release of the version before this job does, and the host
+  # refuses a second published release on a tag once this one is.
   publish:
     name: publish
     needs: [plan, build, draft]
