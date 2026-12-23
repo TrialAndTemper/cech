@@ -117,8 +117,9 @@ The bars apply on each harness the plugin supports (ADR 10 item 4), which is bot
 
 ### Run results and the report
 
-26. The run results go where [Evals](../../../docs/reference/evals.md) gives, each run with its trace trimmed and scrubbed as recordings are, so they can be attached to a release.
-    Test: `cli/internal/evalrun/run_test.go` `TestExecuteClaude`; `cli/internal/evals/live_test.go` `TestTrimMakesARecording`, `TestScrub`
+26. The run results go where [Evals](../../../docs/reference/evals.md) gives, each run with its trace trimmed as recordings are, so they can be attached to a release.
+    Its paths are kept as the run wrote them, since its container holds none of the host's; a run admitted as a recording passes the local path check then.
+    Test: `cli/internal/evalrun/run_test.go` `TestExecuteClaude`; `cli/internal/evals/live_test.go` `TestTrimMakesARecording`
 27. `cech eval` writes the report file `evals/reports/<commit>.md` from a template built into the CLI, with what [Evals](../../../docs/reference/evals.md) lists, the runs' tokens and cost among it.
     The file passes `mise run lint:markdown` and holds no local path, which `cech eval --check` checks; its template has no field for a session id or account data.
     Test: `cli/internal/app/evalrun_test.go` `TestEvalDryRun`, `TestNewReport`; `cli/internal/app/eval_test.go` `TestEvalCheckPasses`, `TestEvalCheckFindings`; `cli/internal/releasecheck/check_test.go` `TestCheckGraders`, `TestCheckRunsRead`; `cli/internal/releasecheck/report_test.go` `TestRender`, `TestRenderWithoutARelease`; `cli/internal/releaserun/releaserun_test.go` `TestRunFailedGraders`
