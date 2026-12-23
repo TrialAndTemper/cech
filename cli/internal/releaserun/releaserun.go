@@ -198,7 +198,7 @@ func (h *Harness) Run(ctx context.Context, arm releasecheck.Arm, n, attempt int)
 		return releasecheck.Outcome{Abort: werr}
 	}
 	if rs.Err != nil {
-		return releasecheck.Outcome{Err: true, Cause: scrubbed(rs.Err)}
+		return releasecheck.Outcome{Err: true, Cause: withoutPaths(rs.Err)}
 	}
 	return h.grade(arm, rel, rs.Loaded)
 }
@@ -315,7 +315,7 @@ func (h *Harness) grade(arm releasecheck.Arm, rel string, loaded evals.Loaded) r
 	fsys := gradeFS{results: h.Results, res: h.FS, cases: cases.FS(), plugins: plugins.FS()}
 	v, err := evals.GradeRun(fsys, p.SkillPath(), p.Name, caseDir, rel, h.Name)
 	if err != nil {
-		cause := scrubbed(fmt.Errorf("grading: %w", err))
+		cause := withoutPaths(fmt.Errorf("grading: %w", err))
 		// run.json says so, so no figure reads the run as one that gave a
 		// result.
 		if merr := markError(h.abs(rel), cause); merr != nil {
@@ -351,11 +351,10 @@ func (g gradeFS) Open(name string) (fs.File, error) {
 	return g.plugins.Open(name)
 }
 
-// scrubbed is err with its message rid of local paths, since the report
-// gives it.
-func scrubbed(err error) error {
-	msg, _ := evals.Scrub(err.Error()).(string)
-	return errors.New(msg)
+// withoutPaths is err with each local path in its message removed,
+// since the report gives it.
+func withoutPaths(err error) error {
+	return errors.New(evals.RemovePaths(err.Error()))
 }
 
 func readLoaded(dir string) (evals.Loaded, bool) {
@@ -383,7 +382,7 @@ func markError(dir string, err error) error {
 	if uerr := json.Unmarshal(src, &f); uerr != nil {
 		return uerr
 	}
-	f.Error, _ = evals.Scrub(err.Error()).(string)
+	f.Error = evals.RemovePaths(err.Error())
 	out, merr := json.Marshal(f, json.Deterministic(true))
 	if merr != nil {
 		return merr

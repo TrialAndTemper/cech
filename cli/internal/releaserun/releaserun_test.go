@@ -311,8 +311,8 @@ func TestRunErrors(t *testing.T) {
 	a := arm("cech-example-trailer", releasecheck.ArmWith)
 	f.runErr = errors.New("the run took longer than 10m0s in /home/someone/x")
 	o := h.Run(t.Context(), a, 1, 1)
-	if !o.Err || o.Cause == nil || !strings.HasSuffix(o.Cause.Error(), " in /cech/home/someone/x") {
-		t.Errorf("outcome %+v; want an error with its cause scrubbed", o)
+	if !o.Err || o.Cause == nil || !strings.HasSuffix(o.Cause.Error(), " in [path removed]") {
+		t.Errorf("outcome %+v; want an error with the path in its cause removed", o)
 	}
 	f.runErr = nil
 	h.Sink = fakeSink{err: otlpsink.ErrNoTelemetry}
