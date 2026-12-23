@@ -403,7 +403,7 @@ func (b *Batch) finish(r Run, ws string, before map[string][32]byte, raw []byte,
 	meta := RunFile{Seconds: res.Duration.Seconds(), Harness: r.Harness, Image: b.s.Image, Model: b.s.Models[r.Harness], Kind: r.Credential.Kind}
 	res.Err = red.Error(res.Err)
 	if res.Err != nil {
-		meta.Error, _ = evals.Scrub(res.Err.Error()).(string)
+		meta.Error = evals.RemovePaths(res.Err.Error())
 	}
 	runJSON, err := json.Marshal(meta, json.Deterministic(true))
 	if err != nil {
