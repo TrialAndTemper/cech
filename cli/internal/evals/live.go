@@ -26,10 +26,11 @@ var ErrNoEnd = errors.New("the trace has no last line: no result line on claude-
 
 // Trim reduces the raw output of a run on harness, from claude -p
 // --output-format stream-json or codex exec --json, to what a recording
-// keeps (the evals reference, Recordings), and scrubs it as a recording
-// must be, so the run can be graded by the same code as a recording and
-// attached to a release (eval-runs spec criteria 11 and 26). Lines,
-// keys and blocks a recording leaves out are dropped. Both harnesses
+// keeps (the evals reference, Recordings), so the run can be graded by
+// the same code as a recording and attached to a release (eval-runs
+// spec criteria 11 and 26). Lines, keys and blocks a recording leaves
+// out are dropped; paths are kept as the run wrote them, since its
+// container holds none of the host's. Both harnesses
 // write only JSON objects, one to a line, so a line that is not one is
 // an error, which makes the run one that errors.
 func Trim(harness string, raw []byte) ([]byte, error) {
@@ -60,7 +61,7 @@ func Trim(harness string, raw []byte) ([]byte, error) {
 		if !ok {
 			continue
 		}
-		line, err := json.Marshal(Scrub(kept), json.Deterministic(true))
+		line, err := json.Marshal(kept, json.Deterministic(true))
 		if err != nil {
 			return nil, err
 		}
@@ -246,7 +247,7 @@ func GradeRun(fsys fs.FS, skillPath, plugin, caseDir, runDir, harness string) (V
 	if meta == nil || !gradable || len(c.res.Findings) > 0 {
 		return Verdict{}, findingsError(c.res.Findings)
 	}
-	r, finds, err := readRecording(fsys, runDir, harness, ResultFiles...)
+	r, finds, err := readRecording(fsys, runDir, harness, true)
 	if err != nil {
 		return Verdict{}, err
 	}

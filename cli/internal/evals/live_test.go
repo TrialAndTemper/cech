@@ -2,6 +2,7 @@ package evals
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -33,19 +34,24 @@ func trimmed(t *testing.T, harness string) []byte {
 
 // TestTrimMakesARecording checks that a raw trace, trimmed, is one the
 // recording reader takes without a finding: only the lines, keys and
-// blocks a recording keeps, and no local path (criteria 11 and 26).
+// blocks a recording keeps, read as a live run; read as a recording, its
+// local paths are findings, so admitting it needs them replaced
+// (criteria 11 and 26).
 func TestTrimMakesARecording(t *testing.T) {
 	for _, h := range harnesses {
 		t.Run(h, func(t *testing.T) {
 			out := trimmed(t, h)
-			for _, gone := range []string{"session_id", "thread_id", "thinking", "rate_limit_event", "usage", "item.started", "reasoning", "\"/tmp/", " /tmp/", "/home/runner"} {
+			for _, gone := range []string{"session_id", "thread_id", "thinking", "rate_limit_event", "usage", "item.started", "reasoning"} {
 				if strings.Contains(string(out), gone) {
 					t.Errorf("trimmed trace still holds %q:\n%s", gone, out)
 				}
 			}
 			fsys := fstest.MapFS{"run/trace.jsonl": {Data: out}, "run/created.txt": {Data: nil}}
-			if _, finds, err := readRecording(fsys, "run", h); err != nil || len(finds) > 0 {
-				t.Errorf("readRecording: %v, findings %v\ntrace:\n%s", err, finds, out)
+			if _, finds, err := readRecording(fsys, "run", h, true); err != nil || len(finds) > 0 {
+				t.Errorf("readRecording of a live run: %v, findings %v\ntrace:\n%s", err, finds, out)
+			}
+			if _, finds, err := readRecording(fsys, "run", h, false); err != nil || !strings.Contains(fmt.Sprint(finds), "local path") {
+				t.Errorf("readRecording of a recording: %v, findings %v; want its local paths found", err, finds)
 			}
 		})
 	}
