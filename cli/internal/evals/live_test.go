@@ -90,36 +90,21 @@ func TestTrimNeedsJSON(t *testing.T) {
 	}
 }
 
-// TestScrub checks that a local path is put under the home placeholder,
-// and that the placeholders stay as they are.
-func TestScrub(t *testing.T) {
+// TestRemovePaths checks that each local path, and only the path, is
+// replaced, that placeholder paths are kept, and that nothing local is
+// left.
+func TestRemovePaths(t *testing.T) {
 	for in, want := range map[string]string{
-		"/tmp/x/COMMIT_MSG":        "/cech/home/tmp/x/COMMIT_MSG",
-		"cat /home/runner/a":       "cat /cech/home/runner/a",
-		"/cech/workspace/src/a.py": "/cech/workspace/src/a.py",
-		"no path":                  "no path",
-		// A placeholder path beside a local path keeps its form.
-		"ls /cech/home/.codex/skills > /tmp/x": "ls /cech/home/.codex/skills > /cech/home/tmp/x",
-		"cp /cech/workspace/tmp/a /tmp/b":      "cp /cech/workspace/tmp/a /cech/home/tmp/b",
-		"PATH=/cech/home/bin:/home/runner/bin": "PATH=/cech/home/bin:/cech/home/runner/bin",
+		"open /home/dawid/project/evals/x: permission denied": "open [path removed]: permission denied",
+		"/Users/a/x and /private/var/y":                       "[path removed] and [path removed]",
+		`C:\Users\x\a.txt not found`:                          "[path removed] not found",
+		"cp /cech/workspace/tmp/a /tmp/b":                     "cp /cech/workspace/tmp/a [path removed]",
+		`a regex name:\s stays`:                               `a regex name:\s stays`,
+		"no path":                                             "no path",
 	} {
-		if got := Scrub(in); got != want {
-			t.Errorf("Scrub(%q) = %q; want %q", in, got, want)
-		}
-	}
-	if got := Scrub(`C:\Users\x`); got != "[path removed]" {
-		t.Errorf("a drive letter path: %q; want it removed", got)
-	}
-}
-
-// TestScrubCoversTheCheck checks that Scrub rewrites every prefix the
-// recording check flags, so a prefix added to the check is not quietly
-// replaced whole.
-func TestScrubCoversTheCheck(t *testing.T) {
-	for _, p := range localPaths {
-		in := p + "x/a"
-		if got, _ := Scrub(in).(string); got == "[path removed]" || localPath(got) {
-			t.Errorf("Scrub(%q) = %q; want it put under the home placeholder", in, got)
+		got := RemovePaths(in)
+		if got != want || localPath(got) {
+			t.Errorf("RemovePaths(%q) = %q; want %q", in, got, want)
 		}
 	}
 }

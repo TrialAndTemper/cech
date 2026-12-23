@@ -89,6 +89,36 @@ func localPath(s string) bool {
 	return false
 }
 
+// localPathRuns finds each local path as localPath defines one: a local
+// prefix, or a drive letter and :\ at the start of a word, with the
+// path parts after it.
+var localPathRuns = func() *regexp.Regexp {
+	prefixes := make([]string, len(localPaths))
+	for i, p := range localPaths {
+		prefixes[i] = regexp.QuoteMeta(p)
+	}
+	return regexp.MustCompile(`(?:` + strings.Join(prefixes, "|") + `)[A-Za-z0-9._@+~/-]*|\b[A-Za-z]:\\[A-Za-z0-9._@+~\\/-]*`)
+}()
+
+// RemovePaths replaces each local path in s, and only the path, with
+// "[path removed]", so a message from cech on the host, which the report
+// and run.json give, names nothing from the machine it ran on.
+// Placeholder paths, such as /cech/workspace/tmp/x, are kept.
+func RemovePaths(s string) string {
+	if !localPath(s) {
+		return s
+	}
+	var b strings.Builder
+	at := 0
+	for _, m := range placeholderPaths.FindAllStringIndex(s, -1) {
+		b.WriteString(localPathRuns.ReplaceAllString(s[at:m[0]], "[path removed]"))
+		b.WriteString(s[m[0]:m[1]])
+		at = m[1]
+	}
+	b.WriteString(localPathRuns.ReplaceAllString(s[at:], "[path removed]"))
+	return b.String()
+}
+
 // wordByte reports whether b is an ASCII letter, digit or _.
 func wordByte(b byte) bool {
 	c := b | 0x20

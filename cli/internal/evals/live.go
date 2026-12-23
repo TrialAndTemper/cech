@@ -141,62 +141,6 @@ func trimCodexLine(typ string, obj map[string]any) (map[string]any, bool) {
 	return nil, false
 }
 
-// scrubPrefixes pairs each prefix the recording check flags as local
-// (localPaths) with where it goes under the home placeholder. A run's
-// container mounts its workspace, plugin and home at the placeholders,
-// but a harness in it still writes its temporary files under the
-// container's own /tmp/, which the check cannot tell from a host's; the
-// other prefixes cover a harness that echoes a path from elsewhere.
-var scrubPrefixes = []string{
-	"/home/", placeholderHome + "/",
-	"/Users/", placeholderHome + "/",
-	"/private/", placeholderHome + "/private/",
-	"/var/folders/", placeholderHome + "/var/folders/",
-	"/tmp/", placeholderHome + "/tmp/",
-}
-
-var scrubs = strings.NewReplacer(scrubPrefixes...)
-
-// Scrub rewrites every string in v that holds a local path, so a run's
-// trace, which becomes a recording, passes the recording check of the
-// evals reference: a recording may hold no local path. Each local path
-// prefix is put under the home placeholder (scrubPrefixes), and a string
-// still local after that is replaced whole.
-func Scrub(v any) any {
-	switch v := v.(type) {
-	case string:
-		if !localPath(v) {
-			return v
-		}
-		// Only the text between placeholder paths is rewritten, so a
-		// placeholder path such as /cech/home/x or /cech/workspace/tmp/x
-		// beside a local path keeps its form.
-		var b strings.Builder
-		at := 0
-		for _, m := range placeholderPaths.FindAllStringIndex(v, -1) {
-			b.WriteString(scrubs.Replace(v[at:m[0]]))
-			b.WriteString(v[m[0]:m[1]])
-			at = m[1]
-		}
-		b.WriteString(scrubs.Replace(v[at:]))
-		if s := b.String(); !localPath(s) {
-			return s
-		}
-		return "[path removed]"
-	case []any:
-		for i, e := range v {
-			v[i] = Scrub(e)
-		}
-		return v
-	case map[string]any:
-		for k, e := range v {
-			v[k] = Scrub(e)
-		}
-		return v
-	}
-	return v
-}
-
 // Verdict is how a run was graded.
 type Verdict struct {
 	// Pass is set for a content or control run that passed every grader,
