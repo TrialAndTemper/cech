@@ -143,7 +143,7 @@ A comparison of two arms pairs their runs in order, the first of one with the fi
 ## Run results and reports
 
 The release check ([ADR 27](../adr/0027-the-release-check.md), the [`cech eval` command](cli.md#the-release-check)) writes each run to `evals/results/<commit>/<harness>/<case>/<arm>/<n>/`, where `<commit>` is the full id of `HEAD`, the commit it ran on, `<arm>` is one of the [arms](#how-the-release-check-decides), and `<n>` counts the arm's runs from 1; a run that errors is made once more, in `<n>-rerun/`, and the rerun takes its place.
-A run's folder holds a recording, as [Recordings](#recordings) defines it, and:
+A run's folder holds a recording, as [Recordings](#recordings) defines it but with its paths as the run wrote them, since the run's container holds none of the host's, and:
 
 - `loaded.json`, the plugins, skills and MCP servers the harness loaded;
 - `run.json`, the run's time in seconds, harness, image ID, model and kind of credential, and why it errored, if it did;
