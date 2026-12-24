@@ -11,14 +11,15 @@
 #
 #   lint    go vet, golangci-lint (cli/.golangci.yml), and go mod tidy
 #           -diff, which fails if go.mod or go.sum is not tidy
-#   licenses check the CLI command's dependencies for disallowed or
-#           unidentified licences
+#   licenses check the CLI command's dependencies on each release
+#           target for disallowed or unidentified licences
 #   format  show what gofumpt and goimports, run by golangci-lint fmt,
 #           would change
 #   fix     let them rewrite the files
 #   test    go test, with the race detector where cgo is on, the
 #           platform has one and it builds
-#   vuln    govulncheck; needs the network for the vulnerability database
+#   vuln    govulncheck on each release target; needs the network for
+#           the vulnerability database
 #   build   cech build --check on the repository, with the cech built
 #           from this checkout, never one on PATH, so the verdict does
 #           not depend on the machine
@@ -56,6 +57,9 @@ PROG=go
 readonly PROG
 
 STATUS=0
+# The systems a CLI release builds for (ADR 29 item 3).
+RELEASE_TARGETS='linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64'
+readonly RELEASE_TARGETS
 
 usage() {
   cat << 'EOF'
@@ -63,13 +67,13 @@ Usage: mise run lint | lint:licenses | format:check | format:fix | test | vuln |
        (scripts/check-go lint | licenses | format | fix | test | vuln | build | build-fix | evals | validate)
 
   lint     go vet, golangci-lint and go mod tidy -diff
-  licenses check the CLI command's dependencies for disallowed or
-           unidentified licences
+  licenses check the CLI command's dependencies on each release
+           target for disallowed or unidentified licences
   format   show what the Go formatters would change
   fix      let the Go formatters rewrite the files
   test     go test, with -race where the platform has a race
            detector, cgo is on and it builds
-  vuln     govulncheck; needs the network
+  vuln     govulncheck on each release target; needs the network
   build    cech build --check on the repository, with the cech built
            from this checkout
   build-fix
@@ -102,6 +106,18 @@ step() {
     "${findings}") STATUS=1 ;;
     *) die "$1 failed (exit ${rc})" ;;
   esac
+}
+
+# each_target <findings-code> <command...>: run a check once for each
+# release target, whatever the host, with cgo off as a release builds.
+each_target() {
+  local target
+  for target in ${RELEASE_TARGETS}; do
+    GOOS=${target%/*} GOARCH=${target#*/} CGO_ENABLED=0
+    export GOOS GOARCH CGO_ENABLED
+    printf 'go: %s\n' "${target}" >&2
+    step "$@"
+  done
 }
 
 main() {
@@ -149,8 +165,8 @@ main() {
       ;;
     licenses)
       # The root LICENSE covers CECH; check its external imports, including
-      # transitive ones, for the current platform (ADR 16 item 3).
-      step 1 go-licenses check ./cmd/cech \
+      # transitive ones, as each release target builds them (ADR 16 item 3).
+      each_target 1 go-licenses check ./cmd/cech \
         --ignore github.com/TrialAndTemper/cech/cli \
         --allowed_licenses MIT,BSD-2-Clause,BSD-3-Clause,ISC,0BSD,Apache-2.0,CC0-1.0
       ;;
@@ -193,7 +209,9 @@ main() {
       fi
       step 1 go test ${race:+"${race}"} ./...
       ;;
-    vuln) step 3 govulncheck ./... ;;
+    # A vulnerability in code that only one target builds blocks a
+    # release of every target (ADR 29).
+    vuln) each_target 3 govulncheck ./... ;;
     build | build-fix | evals | validate)
       make_scratch
       cech="${SCRATCH}/cech$(go env GOEXE)" || die "go env failed"
