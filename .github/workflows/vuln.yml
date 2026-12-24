@@ -43,14 +43,9 @@ env:
 
 jobs:
   vuln:
-    name: vuln (${{ matrix.os }})
-    # govulncheck checks the code built for the OS it runs on, and a
-    # vulnerability can affect one OS only.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
-    runs-on: ${{ matrix.os }}
+    name: vuln
+    # mise run vuln checks every release target, whatever the OS.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
