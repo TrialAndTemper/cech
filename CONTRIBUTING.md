@@ -14,6 +14,8 @@ An ADR holds no detail such as keys, flags and messages: a change to such detail
 For a larger change, open an issue first so we can agree on the approach.
 Ask questions and share ideas in [Discussions](https://github.com/TrialAndTemper/cech/discussions); issues are for bugs and proposals.
 
+You may use an agent, but you answer for anything you submit: read all of it, and be able to explain each decision in your own words.
+
 By contributing you agree that your work is licensed under the licence of the files it adds or changes: MIT unless a file or folder says otherwise ([ADR 3](docs/adr/0003-licence-and-contributions.md)).
 Text copied or adapted from another project needs a licence that [ADR 3](docs/adr/0003-licence-and-contributions.md) item 4 accepts (permissive, not copyleft), and so does a Go module the CLI builds in.
 Copied text also needs its notice and, in a skill, a source note naming the upstream project and the commit it came from; rewrite it where you can.
@@ -253,6 +255,7 @@ A vulnerability report itself goes through [SECURITY.md](SECURITY.md), not an is
 - While a pull request is in review, its author and reviewers push only small fixes to it, such as a typo, a broken link or a failing gate.
   A change to what the pull request decides, such as a different option, a new rule or a dropped criterion, starts as a review comment and is pushed only once a maintainer agrees in the thread; a maintainer decides such a change on their own.
 - Where a pull request needs an ADR or a spec ([Before you start](#before-you-start)), its reviewers judge the ADR or spec before the code; in any pull request, they leave to the gates what the gates check.
+- A reviewer who runs an agent posts in their own review only the findings they have checked and agree with, never the agent's raw output.
 - After the reviewers approve, fold the fixups in, rebasing if `main` moved:
 
   ```sh
