@@ -93,7 +93,7 @@ mise installs the tools these tasks need, and `scripts/check-go` runs them in `c
 | Task | Runs |
 | --- | --- |
 | `lint:go` | `go vet`, golangci-lint with the linters in `cli/.golangci.yml`, and `go mod tidy -diff` |
-| `lint:licenses` | go-licenses: licences outside the list in `scripts/check-go`, or unidentified, in the CLI command's external dependencies, including transitive imports, on each system a release builds for, whatever the machine ([ADR 3](docs/adr/0003-licence-and-contributions.md) item 4) |
+| `lint:licenses` | go-licenses: licences outside the list in `scripts/check-go`, or unidentified, in the CLI command's external dependencies, including transitive imports, on each system a release builds for, whatever the machine ([ADR 3](docs/adr/0003-licence-and-contributions.md) item 4); and a missing Go notices file |
 | `format:check:go` | the diff that gofumpt and goimports would apply; `format:fix:go` applies it |
 | `test:go` | `go test`, with the race detector where the platform has one, cgo is on (it needs a C compiler) and the race runtime builds |
 | `vuln` | govulncheck: known vulnerabilities in the CLI and its Go release, for each release target; needs the network |
@@ -115,6 +115,12 @@ Change the source, then let `mise run build:fix` rewrite the generated files wit
 
 A new Go dependency says on its line in `cli/go.mod` why it is there ([ADR 16](docs/adr/0016-building-the-cech-cli.md) item 1), and `lint:licenses` checks its licence.
 Upgrade a module only for a fix or a feature the CLI needs.
+A Go upgrade adds `.github/go-notices/<version>.txt`, which [CLI releases](docs/reference/cli-releases.md#files) describes, and `lint:licenses` fails without it; a change that builds a standard library or runtime package into the binaries that they did not hold before, such as a new import or module, updates it:
+
+1. In the standard library and runtime packages that `go list -deps` gives for `./cmd/cech` on each release target, list the files that hold others' code or data, such as a copyright that is not The Go Authors' or tables generated from Unicode's data.
+2. Check with `go tool nm` on a build without `-s -w` which of their functions the binaries hold.
+3. Copy each notice from that Go's source.
+
 Output that scripts rely on ([the CLI reference](docs/reference/cli.md)) has golden files.
 
 `mise run lint:evals`, the eval gate, builds `cech` from the checkout, as `build:check` does, and runs `cech eval --check` on the eval folders in `evals/` ([ADR 25](docs/adr/0025-evals.md) item 5).

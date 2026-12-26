@@ -19,7 +19,7 @@ actionlint = "1.7.12"
 # archive's sha256 there for each platform.
 bats = { version = "1.14.0", os = ["linux", "macos"] }
 betterleaks = "1.10.1"
-# Writes the release notes from the commit messages (ADR 29).
+# Writes the CLI's release notes from the commit messages (ADR 29).
 git-cliff = "2.14.2"
 go = "1.27.5"
 # mise builds the Go tools from source with the pinned go, which checks
@@ -115,7 +115,7 @@ description = "go vet, golangci-lint and go mod tidy -diff on the CLI"
 run = "scripts/check-go lint"
 
 [tasks."lint:licenses"]
-description = "Check the CLI's dependencies for disallowed or unidentified licences"
+description = "Check the CLI's dependencies on every release target for disallowed or unidentified licences, and that Go's notices file exists"
 run = "scripts/check-go licenses"
 
 [tasks."lint:markdown"]
@@ -164,16 +164,6 @@ run = "scripts/run-probes"
 [tasks.vuln]
 description = "Known vulnerabilities in the CLI and the Go it is built with"
 run = "scripts/check-go vuln"
-
-# The CLI's release program (ADR 29), which the release workflow and a
-# maintainer run the same way: mise run release:cli -- plan, notes or
-# build, each with -h for its options. It is not a gate, so check
-# leaves it out. Like the Go gates, it runs only the Go that mise pins
-# and reads no go.work.
-[tasks."release:cli"]
-description = "Check, write the notes of, or build a release of the cech CLI"
-env = { GOTOOLCHAIN = "local", GOWORK = "off" }
-run = "go -C cli run ./internal/release"
 
 # Fixers: they rewrite files, so check does not run them. format:fix
 # runs every task that matches format:fix:*.
