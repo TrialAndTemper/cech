@@ -1,0 +1,245 @@
+# Releases the cech CLI (ADR 29), the only way a cli/ tag is created.
+# docs/reference/cli-releases.md says what each job does and which host
+# settings it relies on, and docs/guides/release-the-cli.md walks a
+# maintainer through a release.
+name: release cli
+# The version and who started the run, so a maintainer can tell runs
+# apart before approving one; run-name is not run as shell.
+run-name: release cli ${{ inputs.version }} by ${{ github.triggering_actor }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, X.Y.Z or X.Y.Z-rc.N, without the v
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One release at a time: a newer run never cancels a running release,
+# but replaces one that waits to start.
+concurrency:
+  group: release-cli
+  cancel-in-progress: false
+
+env:
+  # Install only the versions and checksums in mise.lock.
+  MISE_LOCKED: "1"
+
+jobs:
+  # Checks the version against the host's CLI release tags. Its outputs
+  # carry the checked values to the other jobs, which never read the
+  # input themselves.
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      previous: ${{ steps.plan.outputs.previous }}
+    steps:
+      # Only tags that name a version count. sort -V puts X.Y.Z~rc.N
+      # before X.Y.Z, so -rc. becomes ~rc. while sorting. previous is the
+      # release the notes start from: the newest final release for a
+      # final release, else the newest release of either kind.
+      - name: plan
+        id: plan
+        env:
+          VERSION: ${{ inputs.version }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          final='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          rc='-rc\.[1-9][0-9]*'
+          if [[ ! ${VERSION} =~ ^${final}(${rc})?$ ]]; then
+            echo "::error::${VERSION} is not X.Y.Z or X.Y.Z-rc.N"
+            exit 1
+          fi
+          tags=$(git ls-remote --tags --refs "${REPO_URL}" 'refs/tags/cli/v*')
+          tags=$(cut -f 2 <<< "${tags}" | sed 's|^refs/tags/cli/v||' | { grep -xE "${final}(${rc})?" || true; })
+          if grep -qxF "${VERSION}" <<< "${tags}"; then
+            echo "::error::cli/v${VERSION} exists"
+            exit 1
+          fi
+          newest() { sed 's/-rc\./~rc./' | sort -V | tail -n 1 | sed 's/~rc\./-rc./'; }
+          above=$(newest <<< "${tags}")
+          if [[ -n ${above} && $(printf '%s\n%s\n' "${above}" "${VERSION}" | newest) != "${VERSION}" ]]; then
+            echo "::error::${VERSION} is not above cli/v${above}"
+            exit 1
+          fi
+          previous=$({ grep -xE "${final}" <<< "${tags}" || true; } | newest)
+          if [[ ${VERSION} == *-rc.* || -z ${previous} ]]; then
+            previous=${above}
+          fi
+          printf '%s\n' "version=${VERSION}" "previous=${previous}" | tee -a "${GITHUB_OUTPUT}"
+
+  # Checks the commit for known vulnerabilities, builds every archive
+  # and writes the notes, in a job that cannot write the repository,
+  # and uploads them for the publish job. Its summary shows SHA256SUMS
+  # and the notes to the approver.
+  build:
+    name: build
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          # Every tag and main's history, for the notes' range.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        with:
+          version: 2026.10.3
+          cache: false
+
+      # Known vulnerabilities block a release, though not a merge, since
+      # users keep a release they installed (ADR 29).
+      - name: vuln
+        run: mise run vuln
+
+      # scripts/build-release builds an archive for each release target in
+      # scripts/lib/release-targets.sh, and SHA256SUMS; its header says how.
+      - name: build
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          dist="${RUNNER_TEMP}/release/dist"
+          scripts/build-release "${VERSION}" "${dist}"
+          {
+            echo '### SHA256SUMS'
+            echo '```text'
+            cat "${dist}/SHA256SUMS"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      # A release with no earlier one gets a fixed line, not a list.
+      - name: notes
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          # The backticks are Markdown, not commands.
+          # shellcheck disable=SC2016
+          body='The first release of `cech`.'
+          if [[ -n ${PREVIOUS} ]]; then
+            # Pre-releases in the range join the final release's notes.
+            body=$(git-cliff --config .github/cliff.toml --include-path 'cli/**' --tag-pattern '^cli/v[0-9.]+$' \
+              --tag "cli/v${VERSION}" --strip all "refs/tags/cli/v${PREVIOUS}..${GITHUB_SHA}" | sed '/./,$!d')
+            body=${body:-No changes that users notice.}
+          fi
+          # shellcheck disable=SC2016
+          printf '%s\n\nTo install `cech` and verify its checksum, follow [Install cech](%s/blob/%s/docs/guides/install-cech.md).\n' \
+            "${body}" "${REPO_URL}" "${GITHUB_SHA}" > "${RUNNER_TEMP}/release/notes.md"
+          {
+            echo '### Notes'
+            cat "${RUNNER_TEMP}/release/notes.md"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Attests the archives and publishes the release. The release
+  # environment holds the run for a maintainer's approval and gives the
+  # release app's key only to this job, which checks nothing out and
+  # runs only these steps.
+  publish:
+    name: publish
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # sign the attestations
+      attestations: write # store them
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # A re-run keeps the run's commit and plan, which main and the
+      # releases may have passed since.
+      - name: require the first attempt
+        run: |
+          if [[ ${GITHUB_RUN_ATTEMPT} != 1 ]]; then
+            echo "::error::start a new run instead of re-running this one"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/dist/cech_*
+
+      # The token lasts an hour, can write only the contents of this
+      # repository, and the action revokes it when the job ends.
+      - name: get the release app's token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.CLI_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CLI_RELEASE_APP_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      - name: publish
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          cd "${RUNNER_TEMP}/release"
+          flags=()
+          [[ ${VERSION} != *-rc.* ]] || flags=(--prerelease)
+          gh release create "cli/v${VERSION}" --repo "${REPO}" --target "${GITHUB_SHA}" --title "cech ${VERSION}" \
+            --notes-file notes.md --latest=false "${flags[@]}" dist/*
+
+      # A writer could change the draft, even its tag, in the seconds
+      # before it is published. Published files and tags cannot change,
+      # so this check is final.
+      - name: check the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: cli/v${{ needs.plan.outputs.version }}
+        run: |
+          cd "${RUNNER_TEMP}/release/dist"
+          want=$(LC_ALL=C sha256sum -- * | LC_ALL=C sort)
+          published="${RUNNER_TEMP}/published"
+          if ! gh release download "${TAG}" --repo "${REPO}" --dir "${published}"; then
+            echo "::error::could not download the release ${TAG}; check the release by hand as the release guide says"
+            exit 1
+          fi
+          got=$(cd "${published}" && LC_ALL=C sha256sum -- * | LC_ALL=C sort)
+          if ! tagged=$(gh api "repos/${REPO}/git/ref/tags/${TAG}" --jq .object.sha) ||
+            ! immutable=$(gh api "repos/${REPO}/releases/tags/${TAG}" --jq .immutable); then
+            echo "::error::could not read the release ${TAG} or its tag; check the release by hand as the release guide says"
+            exit 1
+          fi
+          if [[ ${got} != "${want}" || ${tagged} != "${GITHUB_SHA}" ]]; then
+            echo "::error::the published release ${TAG} is not the one this run built; report it as the release guide says"
+            exit 1
+          fi
+          if [[ ${immutable} != true ]]; then
+            echo "::error::the release ${TAG} is not immutable; handle it as the release guide says"
+            exit 1
+          fi
+          echo "published ${TAG}"

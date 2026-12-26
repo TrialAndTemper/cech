@@ -3,7 +3,7 @@
 ## Where am I?
 
 The root of CECH, a marketplace of agent skills for Claude Code and Codex that organisations extend rather than fork ([README](README.md)).
-It has no skills yet: the tree holds the decision records, the pages on what CECH does now, the guides to one job each, a first `cech` CLI that prints its version, generates a marketplace's files, validates a marketplace's plugins, checks a marketplace's eval cases and sets up a project with a marketplace release, the gates that check every change, and their tests.
+It has no skills yet: the tree holds the decision records, the pages on what CECH does now, the guides to one job each, a first `cech` CLI that prints its version, generates a marketplace's files, validates a marketplace's plugins, checks a marketplace's eval cases and sets up a project with a marketplace release, the workflow that releases the CLI, the gates that check every change, and their tests.
 This is the only `AGENTS.md` layer, so it answers for every path.
 An `AGENTS.md` in an eval fixture project (`project/` or `project.staged/`), whether under `evals/` or in a fixture marketplace under `cli/internal/app/testdata/`, is test data for eval runs, not a layer.
 
@@ -36,7 +36,7 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 | A change's spec, test plan, brief, research or spike results, before or with its code, in a folder `YYYY-MM-DD-short-title/`; moved to `done/` once a test or a recorded check by hand covers each criterion | `changes/` | [changes/README.md](changes/README.md) |
 | A gate's behaviour, with its task in `mise.toml` and tests in `test/` | `scripts/` | [ADR 5](docs/adr/0005-gates-and-tool-pins.md) |
 | A harness probe that runs unattended, named after its entry in the harness data file, which has `unattended = true` | `scripts/probes/` | [ADR 9](docs/adr/0009-native-harness-features-first.md) item 4, [harness data file](docs/reference/harness-data.md) |
-| A CLI command or package, with its Go tests | `cli/` | [ADR 15](docs/adr/0015-the-cech-cli.md); [ADR 18](docs/adr/0018-generated-files.md) for what `cech build` reads and writes |
+| A CLI command or package, with its Go tests, or the CLI's release workflow `release-cli.yml` with its build script `build-release`, its targets in `scripts/lib/release-targets.sh` and its cases in `test/build-release.bats`, its notes settings `cliff.toml` and Go's notices for each Go version in `go-notices/` | `cli/`, `.github/`, `scripts/`, `test/` | [ADR 15](docs/adr/0015-the-cech-cli.md); [ADR 18](docs/adr/0018-generated-files.md) for what `cech build` reads and writes; [ADR 29](docs/adr/0029-releasing-the-cech-cli.md) and [CLI releases](docs/reference/cli-releases.md) for releases |
 | The catalogue's namespace, description or owner, or the roles it defines, then `mise run build:fix` | `data/marketplace.toml` | [ADR 17](docs/adr/0017-repository-data-and-state.md) item 7 |
 | Adding, removing or merging one of CECH's categories, then `mise run build:fix` | `cli/internal/marketplace/categories.toml` | [ADR 12](docs/adr/0012-categories-and-names.md) item 1; [ADR 24](docs/adr/0024-what-a-version-change-means.md) for removing or merging |
 | A plugin's evals: its fixture project, routing rows and cases, each case with its `cech.toml` and recorded runs of both harnesses, checked by `mise run lint:evals` | `evals/<category>/<plugin>/` | [ADR 25](docs/adr/0025-evals.md) item 2, [evals](docs/reference/evals.md) |
@@ -56,7 +56,7 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 | --- | --- |
 | `docs/` | Documents for people: decision records in `adr/`, the pages on what CECH does now in `reference/`, guides to one job each in `guides/`, and the catalogue page `catalogue.md` that `cech build` generates; an accepted ADR is edited in place until the catalogue's first final release `v0.1.0`, and from then on changes only by an amendment note or a superseding ADR, apart from fixes to typos, links and wording that keep the meaning |
 | `changes/` | Working material for people and agents, one folder per change, finished ones in `done/`; not a changelog |
-| `scripts/` | Gate, CI and harness probe scripts in POSIX sh that run under dash, macOS sh and Git Bash, the harness probes on Linux and macOS only; `scripts/lib/` holds the helpers they source, `scripts/hooks/` the git hooks that `mise install` turns on, `scripts/probes/` the harness probes that `run-probes` runs |
+| `scripts/` | Gate, CI and harness probe scripts in POSIX sh that run under dash, macOS sh and Git Bash, the harness probes and `build-release` on Linux and macOS only; `scripts/lib/` holds the helpers they source and the release targets, `scripts/hooks/` the git hooks that `mise install` turns on, `scripts/probes/` the harness probes that `run-probes` runs |
 | `data/` | Hand-written data on the marketplace: `marketplace.toml`, its namespace, description, owner and roles ([ADR 17](docs/adr/0017-repository-data-and-state.md) item 7) |
 | `.claude-plugin/` | The marketplace catalogue `marketplace.json`, which `cech build` generates |
 | `checks/` | Public tiers of the term check; the private tier lives outside git |
@@ -64,7 +64,7 @@ A lower `AGENTS.md`, once one exists, adds or narrows rules for its own paths an
 | `test/` | bats suites for the scripts and tasks; a script change adds the cases, and the hand checks in the pull request, that [CONTRIBUTING.md](CONTRIBUTING.md#writing) asks for |
 | `mise.toml` | Exact tool pins, every task, and the install hook that turns the git hooks on; the single entry point for the gates |
 | `mise.lock` | Downloads and checksums for each pin and platform, or only the version of a pin built from source, written by `mise lock` |
-| `.github/` | The CI workflow, the approval diff, vulnerability check and harness probe workflows, issue forms, pull request template, and the hand-written code owners file, which says who reviews which paths ([ADR 13](docs/adr/0013-attribution.md) item 4) |
+| `.github/` | The CI workflow, the approval diff, vulnerability check, harness probe and CLI release workflows, git-cliff's settings for release notes in `cliff.toml` and Go's notices in `go-notices/`, issue forms, pull request template, and the hand-written code owners file, which says who reviews which paths ([ADR 13](docs/adr/0013-attribution.md) item 4) |
 | `.rumdl.toml` | Markdown lint and format settings: sentence per line, no line limit; leaves out eval recordings and routing rows, and lets eval prompts start without a heading |
 | `lychee.toml` | Link check settings: file types, hidden files, and the paths left out (`.git/`, eval recordings) |
 | `.shellcheckrc` | shellcheck settings for every shell file |

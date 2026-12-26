@@ -20,7 +20,7 @@ setup_file() {
   mkdir -p "${TEMPLATE}/scripts"
   cp -- "${SRC}/scripts/check-go" "${TEMPLATE}/scripts/"
   cp -R -- "${SRC}/scripts/lib" "${TEMPLATE}/scripts/"
-  git -C "${SRC}" ls-files -- cli > "${BATS_FILE_TMPDIR}/tracked"
+  git -C "${SRC}" ls-files -- cli .github/go-notices > "${BATS_FILE_TMPDIR}/tracked"
   while IFS= read -r f; do
     if [[ -f ${SRC}/${f} ]]; then
       mkdir -p -- "$(dirname -- "${TEMPLATE}/${f}")"
@@ -84,6 +84,17 @@ func Remove() { os.Remove("x") }
   run_go licenses
   assert_status 1
   assert_output_has "github.com/inconshreveable/mousetrap"
+}
+
+# Guards a Go upgrade merged without its notices file, which only the
+# next release would find.
+@test "licenses finds the Go notices file missing" {
+  local notices
+  notices=".github/go-notices/$(GOTOOLCHAIN=local go -C "${REPO}/cli" env GOVERSION).txt"
+  mv -- "${REPO}/${notices}" "${REPO}/.github/go-notices/go1.0.0.txt"
+  run_go licenses
+  assert_status 1
+  assert_output_has "${notices} is missing"
 }
 
 # Guards vuln checking only the host's target, which would let a
