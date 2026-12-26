@@ -17,16 +17,16 @@ The reference page [CLI releases](../../docs/reference/cli-releases.md), written
 
 ### Building
 
-4. Each binary is built with cgo off, `-trimpath` and the version stamped in; IF the Linux amd64 binary's `cech version` prints another version, THEN **build** exits 1.
-   Test: by hand on 2026-12-24: the build step's script, run with mise's tools, exited 0, and exited 1 with its message once the stamp named another variable
+4. Each binary is built with cgo off, `-trimpath` and the version stamped in; IF the binary for the machine that builds prints another version with `cech version`, THEN **build** fails.
+   Test: `test/build-release.bats` "an archive holds cech, its licences and Go's, with fixed modes and owner 0", for cgo and `-trimpath`, and "build-release fails when the built cech does not print the version"
 5. Each archive has the name, entries, modes and owners that the Files section of the reference page CLI releases lists, including the licences of the modules built for its system and the licence, patent grant and notices of the Go that builds it.
-   Test: by hand on 2026-12-24: in the archives of that run, `tar -tvzf` and `unzip -Z` showed the entries, `cech` at 0755 and the rest at 0644, owner 0 in each `.tar.gz`, `licences/go/` with its three files, and the Windows-only module's licence in the `.zip` files
+   Test: `test/build-release.bats` "an archive holds cech, its licences and Go's, with fixed modes and owner 0" and "a Windows archive holds the licence of a module built only for Windows"
 6. IF there are no notices for the pinned Go, THEN `lint:licenses` exits 1 naming the file.
    Test: `test/go.bats` "licenses finds the Go notices file missing"
 7. `lint:licenses` checks the licences of the modules built for every system a release builds for.
-   Test: `test/go.bats` "licenses checks every release target" and "release targets match the release workflow"
+   Test: `test/go.bats` "licenses checks every release target"
 8. `SHA256SUMS` lists each archive as `sha256sum --check` and `shasum -a 256 --check` read it.
-   Test: by hand on 2026-12-24: both passed all six archives of that run
+   Test: `test/build-release.bats` "build-release builds every release target and lists each in SHA256SUMS"; by hand on 2026-12-24, `sha256sum --check` and `shasum -a 256 --check` both passed all six archives of a run
 
 ### Publishing
 
