@@ -3,7 +3,7 @@
 ## Where am I?
 
 The root of CECH, a marketplace of agent skills for Claude Code and Codex that organisations extend rather than fork ([README](README.md)).
-It has no skills yet: the tree holds the decision records, the pages on what CECH does now, the guides to one job each, a first `cech` CLI that prints its version, generates a marketplace's files, validates a marketplace's plugins, checks a marketplace's eval cases and sets up a project with a marketplace release, the gates that check every change, and their tests.
+It has no skills yet: the tree holds the decision records; the pages on what CECH does now; the guides to one job each; a first `cech` CLI that prints its version, generates a marketplace's files, validates a marketplace's plugins, checks and runs a marketplace's eval cases, and sets up a project with a marketplace release; the image `cech eval` runs them in; the gates that check every change; and their tests.
 This layer answers for every path, with [`images/AGENTS.md`](images/AGENTS.md) adding the rules for container images; an `AGENTS.md` in an eval fixture project (`project/` or `project.staged/`), whether under `evals/` or in a fixture marketplace under `cli/internal/app/testdata/`, is test data for eval runs, not a layer.
 
 ## What belongs to this layer?
@@ -38,7 +38,7 @@ A lower `AGENTS.md`, such as `images/AGENTS.md`, adds or narrows rules for its o
 | A CLI command or package, with its Go tests | `cli/` | [ADR 15](docs/adr/0015-the-cech-cli.md); [ADR 18](docs/adr/0018-generated-files.md) for what `cech build` reads and writes |
 | The catalogue's namespace, description or owner, or the roles it defines, then `mise run build:fix` | `data/marketplace.toml` | [ADR 17](docs/adr/0017-repository-data-and-state.md) item 7 |
 | Adding, removing or merging one of CECH's categories, then `mise run build:fix` | `cli/internal/marketplace/categories.toml` | [ADR 12](docs/adr/0012-categories-and-names.md) item 1; [ADR 24](docs/adr/0024-what-a-version-change-means.md) for removing or merging |
-| A plugin's evals: its fixture project, routing rows and cases, each case with its `cech.toml` and recorded runs of both harnesses, checked by `mise run lint:evals` | `evals/<category>/<plugin>/` | [ADR 25](docs/adr/0025-evals.md) item 2, [evals](docs/reference/evals.md) |
+| A plugin's evals: its fixture project, routing rows and cases, each case with its `cech.toml` and recorded runs of both harnesses, checked by `mise run lint:evals`; the release check's report `evals/reports/<commit>.md`, which `cech eval` writes and a pull request commits, never edited by hand | `evals/<category>/<plugin>/`, `evals/reports/` | [ADR 25](docs/adr/0025-evals.md) item 2, [evals](docs/reference/evals.md) |
 | A Go dependency, with its reason on its line | `cli/go.mod` | [ADR 16](docs/adr/0016-building-the-cech-cli.md) item 1 |
 | A public term rule or an allowlisted email address | `checks/terms/` | [ADR 4](docs/adr/0004-vendor-neutrality.md) |
 | A tool pin, a task or the hook that turns the git hooks on, then `mise lock` for a pin | `mise.toml` | [ADR 5](docs/adr/0005-gates-and-tool-pins.md) for a pin, [ADR 5](docs/adr/0005-gates-and-tool-pins.md) item 1 for a task, item 4 for the hook |
