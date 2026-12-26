@@ -48,21 +48,20 @@ set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 readonly ROOT
 # A failed `.` exits 1 in some shells; 1 means findings, so check first.
-[ -r "${ROOT}/scripts/lib/common.sh" ] || {
-  printf 'go: cannot read scripts/lib/common.sh\n' >&2
-  exit 2
-}
+for lib in common.sh release-targets.sh; do
+  [ -r "${ROOT}/scripts/lib/${lib}" ] || {
+    printf 'go: cannot read scripts/lib/%s\n' "${lib}" >&2
+    exit 2
+  }
+done
 # shellcheck source=lib/common.sh
 . "${ROOT}/scripts/lib/common.sh"
+# shellcheck source=lib/release-targets.sh
+. "${ROOT}/scripts/lib/release-targets.sh"
 PROG=go
 readonly PROG
 
 STATUS=0
-# The systems a CLI release builds for, as the build step of
-# .github/workflows/release-cli.yml lists them; test/go.bats checks
-# that the two match.
-RELEASE_TARGETS='linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64'
-readonly RELEASE_TARGETS
 
 usage() {
   cat << 'EOF'
@@ -113,7 +112,8 @@ step() {
 }
 
 # each_target <findings-code> <command...>: run a check once for each
-# release target, whatever the host, with cgo off as a release builds.
+# release target in scripts/lib/release-targets.sh, whatever the host,
+# with cgo off as a release builds.
 each_target() {
   local target
   for target in ${RELEASE_TARGETS}; do

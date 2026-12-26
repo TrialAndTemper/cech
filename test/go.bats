@@ -108,16 +108,6 @@ func Remove() { os.Remove("x") }
   assert_output_has "found for windows/arm64"
 }
 
-# Guards a target added to the release workflow alone, whose modules
-# lint:licenses and vuln would then never check.
-@test "release targets match the release workflow" {
-  local want got
-  want=$(sed -n "s/^RELEASE_TARGETS='\(.*\)'$/\1/p" "${SRC}/scripts/check-go")
-  got=$(sed -n 's/^ *for target in \(.*\); do$/\1/p' "${SRC}/.github/workflows/release-cli.yml")
-  [ -n "${want}" ]
-  [ "${got}" = "${want}" ]
-}
-
 # Format
 
 # Guards a golangci-lint bump after which fmt --diff exits 0 on a diff.

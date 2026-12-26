@@ -107,48 +107,14 @@ jobs:
       - name: vuln
         run: mise run vuln
 
-      # Only the pinned Go and the commit's files decide the binaries.
-      # The linux/amd64 binary runs here, which catches a version stamp
-      # that names no variable, as the linker ignores it.
+      # scripts/build-release builds an archive for each release target in
+      # scripts/lib/release-targets.sh, and SHA256SUMS; its header says how.
       - name: build
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          export LC_ALL=C CGO_ENABLED=0 GOTOOLCHAIN=local GOWORK=off GOFLAGS=
           dist="${RUNNER_TEMP}/release/dist"
-          mkdir -p "${dist}"
-          notices=".github/go-notices/$(go env GOVERSION).txt"
-          goroot=$(go env GOROOT)
-          stamp="-X github.com/TrialAndTemper/cech/cli/internal/version.stamped=${VERSION}"
-          # The systems a release builds for; scripts/check-go lists them too.
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
-            os=${target%/*}
-            arch=${target#*/}
-            dir="${RUNNER_TEMP}/work/${os}_${arch}"
-            bin=cech
-            [[ ${os} != windows ]] || bin=cech.exe
-            mkdir -p "${dir}"
-            export GOOS=${os} GOARCH=${arch}
-            go -C cli build -trimpath -buildvcs=false -ldflags "-s -w ${stamp}" -o "${dir}/${bin}" ./cmd/cech
-            (cd cli && go-licenses save ./cmd/cech --save_path "${dir}/licences" \
-              --ignore github.com/TrialAndTemper/cech/cli)
-            mkdir "${dir}/licences/go"
-            cp LICENSE NOTICE "${dir}/"
-            cp "${goroot}/LICENSE" "${goroot}/PATENTS" "${dir}/licences/go/"
-            cp "${notices}" "${dir}/licences/go/NOTICE"
-            chmod -R u=rwX,go=rX "${dir}"
-            if [[ ${target} == linux/amd64 && $("${dir}/cech" version) != "cech ${VERSION}" ]]; then
-              echo "::error::the built cech does not print cech ${VERSION}"
-              exit 1
-            fi
-            name="${dist}/cech_${VERSION}_${os}_${arch}"
-            if [[ ${os} == windows ]]; then
-              (cd "${dir}" && zip -qrX "${name}.zip" .)
-            else
-              tar --owner=0 --group=0 --numeric-owner -C "${dir}" -czf "${name}.tar.gz" LICENSE NOTICE cech licences
-            fi
-          done
-          (cd "${dist}" && sha256sum -- * > SHA256SUMS)
+          scripts/build-release "${VERSION}" "${dist}"
           {
             echo '### SHA256SUMS'
             echo '```text'

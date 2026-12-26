@@ -21,7 +21,7 @@ A maintainer starts it on `main` with the input `version`, `X.Y.Z` or `X.Y.Z-rc.
 Its jobs:
 
 1. **plan** stops the run if the version has another form, or if its tag exists or it is not above every earlier CLI release.
-2. **build** runs `mise run vuln` on the commit, where a vulnerability known then on any release target stops the run, then builds every archive and writes the notes; its summary shows `SHA256SUMS` and the notes.
+2. **build** runs `mise run vuln` on the commit, where a vulnerability known then on any release target stops the run, then builds every archive with `scripts/build-release` and writes the notes; its summary shows `SHA256SUMS` and the notes.
 3. **publish** waits for a maintainer to approve the `release` environment, which takes runs on `main` only; it stops a re-run.
    It then gives each archive a build provenance attestation and, with a token of the release app that lasts an hour and can only write the repository's contents, publishes the release with the archives, `SHA256SUMS` and the notes.
    Publishing makes the tag on the commit in the same request; until then, the release is a draft for a few seconds.

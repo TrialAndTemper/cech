@@ -1,0 +1,139 @@
+#!/bin/sh
+# Builds the files of a CLI release (ADR 29 item 3): for each release
+# target an archive of cech with its licences and Go's, then
+# SHA256SUMS. The build job of .github/workflows/release-cli.yml runs
+# it, and the reference page CLI releases lists the files.
+# POSIX sh (ADR 5), on Linux and macOS only: Git Bash has no zip, and
+# its chmod cannot mark a Linux or macOS binary executable.
+#
+# Usage: scripts/build-release <version> <dir>
+#
+#   <version>  the version to stamp into cech, as the plan job checked it
+#   <dir>      where the archives and SHA256SUMS go; it must not exist
+#              yet, so no file of an earlier run gets in
+#
+# cgo is off and paths are trimmed; GOTOOLCHAIN=local, GOWORK=off,
+# GOENV=off and an empty GOFLAGS keep another toolchain, a go.work and
+# saved go settings out. The cech built for the machine that builds, if
+# it is a release target, runs once, which catches a version stamp that
+# names no variable, since the linker ignores it.
+#
+# Requires: go and go-licenses (pinned in mise.toml; `mise run` and the
+# release workflow put them on PATH), tar, zip, and sha256sum or shasum.
+#
+# Exit status: 0 built, 2 it could not build.
+
+set -eu
+
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+readonly ROOT
+# shellcheck source=lib/common.sh
+. "${ROOT}/scripts/lib/common.sh"
+# shellcheck source=lib/release-targets.sh
+. "${ROOT}/scripts/lib/release-targets.sh"
+PROG=build-release
+readonly PROG
+
+usage() {
+  cat << 'EOF'
+Usage: scripts/build-release <version> <dir>
+
+Builds an archive of cech for each release target, with its licences
+and Go's, and SHA256SUMS, into <dir>, which must not exist yet.
+
+Exit status: 0 built, 2 it could not build.
+EOF
+}
+
+main() {
+  local version dist tool notices goroot goos goarch host stamp taropts target os arch dir bin name printed
+
+  case "${1:-}" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) ;;
+  esac
+  if [ "$#" -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then
+    usage >&2
+    die "expected a version and a folder"
+  fi
+  version=$1
+  for tool in go go-licenses tar zip; do
+    command -v "${tool}" > /dev/null 2>&1 || die "${tool} not found"
+  done
+  [ ! -e "$2" ] || die "$2 exists; give a folder that does not exist yet"
+  mkdir -p -- "$2" || die "cannot create $2"
+  dist=$(CDPATH='' cd -- "$2" && pwd)
+
+  cd -- "${ROOT}"
+  LC_ALL=C CGO_ENABLED=0 GOTOOLCHAIN=local GOWORK=off GOENV=off GOFLAGS=''
+  export LC_ALL CGO_ENABLED GOTOOLCHAIN GOWORK GOENV GOFLAGS
+  notices="${ROOT}/.github/go-notices/$(go env GOVERSION).txt" || die "go env failed"
+  [ -f "${notices}" ] || die "${notices#"${ROOT}/"} is missing; add it as CONTRIBUTING.md says"
+  goroot=$(go env GOROOT) || die "go env failed"
+  goos=$(go env GOHOSTOS) || die "go env failed"
+  goarch=$(go env GOHOSTARCH) || die "go env failed"
+  host="${goos}/${goarch}"
+  stamp="-X github.com/TrialAndTemper/cech/cli/internal/version.stamped=${version}"
+  # GNU tar and the BSD tar of macOS name the owner options differently,
+  # and BSD tar would add macOS's extended attributes as ._ entries.
+  if tar --version 2> /dev/null | grep -q 'GNU tar'; then
+    taropts='--owner=0 --group=0'
+  else
+    taropts='--uid=0 --gid=0 --no-mac-metadata'
+  fi
+
+  make_scratch
+  for target in ${RELEASE_TARGETS}; do
+    os=${target%/*}
+    arch=${target#*/}
+    dir="${SCRATCH}/${os}_${arch}"
+    bin=cech
+    [ "${os}" != windows ] || bin=cech.exe
+    printf 'build-release: %s\n' "${target}" >&2
+    GOOS=${os} GOARCH=${arch}
+    export GOOS GOARCH
+    go -C cli build -trimpath -buildvcs=false -ldflags "-s -w ${stamp}" -o "${dir}/${bin}" ./cmd/cech ||
+      die "go build failed for ${target}"
+    (cd cli && go-licenses save ./cmd/cech --save_path "${dir}/licences" \
+      --ignore github.com/TrialAndTemper/cech/cli) || die "go-licenses save failed for ${target}"
+    if ! {
+      mkdir -- "${dir}/licences/go" &&
+        cp -- LICENSE NOTICE "${dir}/" &&
+        cp -- "${goroot}/LICENSE" "${goroot}/PATENTS" "${dir}/licences/go/" &&
+        cp -- "${notices}" "${dir}/licences/go/NOTICE" &&
+        chmod -R u=rwX,go=rX "${dir}"
+    }; then
+      die "cannot gather the files for ${target}"
+    fi
+    if [ "${target}" = "${host}" ]; then
+      printed=$("${dir}/${bin}" version) || printed=''
+      [ "${printed}" = "cech ${version}" ] || die "the built cech does not print cech ${version}"
+    fi
+    name="${dist}/cech_${version}_${os}_${arch}"
+    if [ "${os}" = windows ]; then
+      (cd -- "${dir}" && zip -qrX "${name}.zip" .) || die "zip failed for ${target}"
+    else
+      # shellcheck disable=SC2086 # taropts holds several options
+      tar ${taropts} --numeric-owner -C "${dir}" -czf "${name}.tar.gz" LICENSE NOTICE cech licences ||
+        die "tar failed for ${target}"
+    fi
+  done
+
+  # The names are taken before the redirection creates SHA256SUMS, so it
+  # does not list itself.
+  (
+    cd -- "${dist}"
+    set -- *
+    if command -v sha256sum > /dev/null 2>&1; then
+      sha256sum -- "$@"
+    else
+      shasum -a 256 -- "$@"
+    fi > SHA256SUMS
+  ) || die "cannot write SHA256SUMS"
+  printf 'build-release: built %s in %s\n' "${version}" "${dist}"
+}
+
+main "$@"

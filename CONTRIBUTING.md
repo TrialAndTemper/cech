@@ -31,7 +31,7 @@ A skill based on a person's unpublished work ships only once they agree; credit 
 
 ## Set up
 
-You need git, and [mise](https://mise.jdx.dev/getting-started.html) 2026.10.3 or later.
+You need git, zip, unzip and [mise](https://mise.jdx.dev/getting-started.html) 2026.10.3 or later.
 mise installs the exact tool versions pinned in `mise.toml` and runs the gates as tasks ([ADR 5](docs/adr/0005-gates-and-tool-pins.md)).
 On Windows, use Git Bash: the tasks run with `sh`.
 
@@ -156,7 +156,7 @@ If you set it to an absolute path before, every worktree runs that one checkout'
 - Keep CLI messages and other user-facing text, such as a gate's findings, task descriptions and issue forms, free of ADR citations: the reader may have no copy of the ADRs.
   Cite the ADR and its item in a comment next to the message instead.
   A message whose subject is an ADR, such as a finding of `mise run lint:adr` on a link to a later ADR, may name that ADR.
-- Shell scripts are POSIX sh that runs under dash, macOS sh and Git Bash, and pass shellcheck and shfmt.
+- Shell scripts are POSIX sh, pass shellcheck and shfmt, and run under dash, macOS sh and Git Bash, apart from the harness probes and `scripts/build-release`, which run on Linux and macOS only.
   A change to a gate script comes with a test in `test/` for each way the gate could pass when it should fail, such as a lost finding or a skipped check, where review would likely miss it: most such faults lie outside the diff, after a tool bump, on another platform or on the staged tree.
   A comment on each case names the way it guards, and the case runs the script, task or config file that could let the gate pass, not the tool on its own.
   Check any other way by hand when the gate is added or changed, and say so in the pull request.

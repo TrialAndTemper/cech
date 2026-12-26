@@ -32,7 +32,7 @@ A repository admin sets these up before the first release, and an organisation o
 
 4. Check that no `cli/` tag exists yet: `git ls-remote --tags origin 'refs/tags/cli/*'` prints nothing.
    Then, in the repository's *Settings*, under *Rules*, then *Rulesets*, add the tag ruleset `cli release tags`: enforcement *Active*, target tags matching `cli/**/*`, which the host stores as `refs/tags/cli/**/*`, rule *Restrict creations*, and the app `cech-release-tags` as the only bypass.
-5. Check that the ruleset `release tags` and immutable releases are set as [the host settings](../reference/cli-releases.md#host-settings) list, and set them if not; then check that a tag you push yourself is refused:
+5. Check that the ruleset `release tags` and immutable releases are set as [the host settings](../reference/cli-releases.md#host-settings) list, and set them if not, immutable releases in the repository's *Settings*, under *General*, *Releases*; then check that a tag you push yourself is refused:
 
    ```sh
    git push origin origin/main:refs/tags/cli/probe
