@@ -1,0 +1,43 @@
+# git-cliff settings for release notes (ADR 29). The release workflow
+# passes the paths, the range and the tag, so one file serves every
+# kind of release. A release's notes list what a user notices: breaking
+# changes first, then features, fixes, performance and reverts; other
+# commit types are left out unless they break something.
+
+[changelog]
+header = ""
+# The release's title names the version, so the body starts with the
+# first section. A commit's short hash links itself on the host.
+body = """
+{%- set breaking = commits | filter(attribute="breaking", value=true) -%}
+{%- if breaking %}
+### Breaking changes
+{% for commit in breaking %}
+- {{ commit.message | upper_first }} ({{ commit.id | truncate(length=7, end="") }})
+{%- if commit.breaking_description and commit.breaking_description != commit.message %}: {{ commit.breaking_description }}{% endif %}
+{%- endfor %}
+{% endif -%}
+{%- for group, commits in commits | filter(attribute="breaking", value=false) | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in commits %}
+- {{ commit.message | upper_first }} ({{ commit.id | truncate(length=7, end="") }})
+{%- endfor %}
+{% endfor -%}
+"""
+footer = ""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+# A breaking commit appears even when its type is left out below.
+protect_breaking_commits = true
+# The comments order the sections; striptags removes them.
+commit_parsers = [
+  { message = "^feat", group = "<!-- 0 -->Features" },
+  { message = "^fix", group = "<!-- 1 -->Fixes" },
+  { message = "^perf", group = "<!-- 2 -->Performance" },
+  { message = "^revert", group = "<!-- 3 -->Reverts" },
+  { message = ".*", skip = true },
+]
+sort_commits = "oldest"

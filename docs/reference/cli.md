@@ -2,6 +2,7 @@
 
 The commands `cech` has now, and the output promises every command keeps ([ADR 15](../adr/0015-the-cech-cli.md)).
 The golden files in `cli/internal/app/testdata/` hold the exact output of each command, and `commandline.golden` the help of every command.
+How a release of `cech` is made and what it publishes is in [CLI releases](cli-releases.md).
 
 ## Commands
 

@@ -12,7 +12,8 @@
 #   lint    go vet, golangci-lint (cli/.golangci.yml), and go mod tidy
 #           -diff, which fails if go.mod or go.sum is not tidy
 #   licenses check the CLI command's dependencies on each release
-#           target for disallowed or unidentified licences
+#           target for disallowed or unidentified licences, and
+#           that Go's notices file exists
 #   format  show what gofumpt and goimports, run by golangci-lint fmt,
 #           would change
 #   fix     let them rewrite the files
@@ -57,7 +58,9 @@ PROG=go
 readonly PROG
 
 STATUS=0
-# The systems a CLI release builds for (ADR 29 item 3).
+# The systems a CLI release builds for, as the build step of
+# .github/workflows/release-cli.yml lists them; test/go.bats checks
+# that the two match.
 RELEASE_TARGETS='linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64'
 readonly RELEASE_TARGETS
 
@@ -68,7 +71,8 @@ Usage: mise run lint | lint:licenses | format:check | format:fix | test | vuln |
 
   lint     go vet, golangci-lint and go mod tidy -diff
   licenses check the CLI command's dependencies on each release
-           target for disallowed or unidentified licences
+           target for disallowed or unidentified licences, and
+           that Go's notices file exists
   format   show what the Go formatters would change
   fix      let the Go formatters rewrite the files
   test     go test, with -race where the platform has a race
@@ -121,7 +125,7 @@ each_target() {
 }
 
 main() {
-  local mode race cgo goos goarch probe cech
+  local mode race cgo goos goarch probe cech notices
 
   case "${1:-}" in
     lint | licenses | format | fix | test | vuln | build | build-fix | evals | validate) mode=$1 ;;
@@ -169,6 +173,12 @@ main() {
       each_target 1 go-licenses check ./cmd/cech \
         --ignore github.com/TrialAndTemper/cech/cli \
         --allowed_licenses MIT,BSD-2-Clause,BSD-3-Clause,ISC,0BSD,Apache-2.0,CC0-1.0
+      # A release ships Go's notices for the Go that builds it.
+      notices=".github/go-notices/$(go env GOVERSION).txt" || die "go env failed"
+      if [ ! -f "${ROOT}/${notices}" ]; then
+        printf 'go: %s is missing; add it as CONTRIBUTING.md says\n' "${notices}" >&2
+        STATUS=1
+      fi
       ;;
     format) step 1 golangci-lint fmt --diff ./... ;;
     fix)
