@@ -13,11 +13,12 @@ It holds:
 - `routing.md`, the skill's routing rows;
 - one folder per case, named after the case.
 
-`evals/` holds nothing else, apart from `evals/results/`, where `cech eval` will write the results of its runs, which stay out of git.
+`evals/` holds nothing else, apart from `evals/results/`, where `cech eval` will write the results of its runs, which stay out of git, and `evals/reports/`, where it will write its report files, which a pull request commits.
 The check reports as a finding:
 
 - anything else in `evals/`;
-- a plugin category named `results`, whose eval folders would fall in the git-ignored `evals/results/`;
+- a plugin category named `results` or `reports`, whose eval folders would fall in `evals/results/` or `evals/reports/`;
+- in `evals/reports/`, anything but a file `<commit>.md` named by the full id of a commit, and a line of a report file that holds a local path, as [Recordings](#recordings) defines one;
 - an eval folder for a plugin that does not exist;
 - a folder where a file belongs, or a file where a folder belongs.
 
@@ -44,7 +45,6 @@ A case folder holds `prompt.md`, `cech.toml` and `recordings/`, and may hold a `
 | `family` | all | yes | `content`, `control` or `trigger` |
 | `expect` | all | yes | content `better`; control `same`; trigger `load` or `skip` |
 | `difficulty` | trigger | yes | `easy` or `hard`: with `load`, a hard prompt avoids the description's words; with `skip`, a hard prompt is close to the skill's subject but outside it |
-| `critical` | content | no | boolean, default false; checked, but used only by the runner |
 | `claim` | content | yes | the skill rule the case tests, one line |
 | `graders` | content, control | yes | an array of tables, `[[graders]]`, at least one; see below |
 | `recordings.<harness>.pass` | all | yes | names of recordings that must pass, at least one |
@@ -62,8 +62,6 @@ A trigger case has no graders: its verdict comes from the load detectors below.
 | --- | --- | --- | --- |
 | `name` | all | yes | lowercase letters and digits, in words joined by single `-`, unique in the case; findings name the grader by it |
 | `type` | all | yes | `regex` or `file_exists` |
-| `weight` | all | no | a finite positive number; checked, but used only by the runner |
-| `arm` | all | no | `with-only` (graded only in the arm with the plugin) or `both`; checked, but used only by the runner |
 | `pattern` | `regex` | yes | a regular expression in [Go's syntax](https://pkg.go.dev/regexp/syntax), such as `'(?m)^Refs: #\d+$'`, best written as a TOML literal string in single quotes |
 | `match` | `regex` | no | `contains` (the default), `not_contains` or `count` |
 | `count` | `regex` | with `match = "count"` | a whole number: the pattern matches exactly this many times |
