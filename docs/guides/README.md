@@ -8,6 +8,10 @@ A change to behaviour that a guide describes updates the guide in the same commi
 
 ## Pages
 
+### Get cech
+
+- [Install cech](install-cech.md): download a release of the CLI for your system, check it against its checksum, and put it on your `PATH`.
+
 ### Start your own marketplace
 
 - [Start an extension marketplace](start-an-extension-marketplace.md): the data file, the first plugin, the checks and the releases of a marketplace that builds on CECH.
@@ -18,6 +22,10 @@ These work the same in CECH and in an extension.
 
 - [Add a plugin](add-a-plugin.md): the skill and manifest you write, the files `cech build` generates from them, and the checks a new plugin passes.
 - [Write a plugin's evals](plugin-evals.md): the fixture project, routing rows, cases and recordings that show a skill works on both harnesses, and the check that runs on them.
+
+### Maintain CECH
+
+- [Release the CLI](release-the-cli.md): the host settings, the version, and the workflow that tags and publishes a release of `cech`.
 
 ## Writing a guide
 

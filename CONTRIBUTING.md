@@ -31,7 +31,7 @@ A skill based on a person's unpublished work ships only once they agree; credit 
 
 ## Set up
 
-You need git, and [mise](https://mise.jdx.dev/getting-started.html) 2026.10.3 or later.
+You need git, zip, unzip and [mise](https://mise.jdx.dev/getting-started.html) 2026.10.3 or later.
 mise installs the exact tool versions pinned in `mise.toml` and runs the gates as tasks ([ADR 5](docs/adr/0005-gates-and-tool-pins.md)).
 On Windows, use Git Bash: the tasks run with `sh`.
 
@@ -93,7 +93,7 @@ mise installs the tools these tasks need, and `scripts/check-go` runs them in `c
 | Task | Runs |
 | --- | --- |
 | `lint:go` | `go vet`, golangci-lint with the linters in `cli/.golangci.yml`, and `go mod tidy -diff` |
-| `lint:licenses` | go-licenses: licences outside the list in `scripts/check-go`, or unidentified, in the CLI command's external dependencies, including transitive imports, on each system a release builds for, whatever the machine ([ADR 3](docs/adr/0003-licence-and-contributions.md) item 4) |
+| `lint:licenses` | go-licenses: licences outside the list in `scripts/check-go`, or unidentified, in the CLI command's external dependencies, including transitive imports, on each system a release builds for, whatever the machine ([ADR 3](docs/adr/0003-licence-and-contributions.md) item 4); and a missing Go notices file |
 | `format:check:go` | the diff that gofumpt and goimports would apply; `format:fix:go` applies it |
 | `test:go` | `go test`, with the race detector where the platform has one, cgo is on (it needs a C compiler) and the race runtime builds |
 | `vuln` | govulncheck: known vulnerabilities in the CLI and its Go release, for each release target; needs the network |
@@ -107,7 +107,7 @@ mise -C cli exec -- go test ./internal/app -update
 ```
 
 `check` leaves out `vuln`, since a new report in its database can fail a branch that has not changed.
-CI runs `vuln` on pull requests that touch the CLI or its tools, without blocking them, and daily on `main`, where a failure opens an issue.
+CI runs `vuln` on pull requests that touch the CLI or its tools, without blocking them, and daily on `main`, where a failure opens an issue; a CLI release runs it too, and a report blocks the release ([ADR 29](docs/adr/0029-releasing-the-cech-cli.md)).
 
 `mise run build:check`, part of `check`, builds `cech` from the checkout and runs `cech build --check` on the repository ([ADR 18](docs/adr/0018-generated-files.md) item 7).
 It fails when a generated file differs from its sources: `data/marketplace.toml` ([ADR 17](docs/adr/0017-repository-data-and-state.md) item 7), CECH's categories in `cli/internal/marketplace/categories.toml`, the root `LICENSE`, and each plugin's `plugin.json`, `SKILL.md` and reviewer agents.
@@ -115,6 +115,12 @@ Change the source, then let `mise run build:fix` rewrite the generated files wit
 
 A new Go dependency says on its line in `cli/go.mod` why it is there ([ADR 16](docs/adr/0016-building-the-cech-cli.md) item 1), and `lint:licenses` checks its licence.
 Upgrade a module only for a fix or a feature the CLI needs.
+A Go upgrade adds `.github/go-notices/<version>.txt`, which [CLI releases](docs/reference/cli-releases.md#files) describes, and `lint:licenses` fails without it; a change that builds a standard library or runtime package into the binaries that they did not hold before, such as a new import or module, updates it:
+
+1. In the standard library and runtime packages that `go list -deps` gives for `./cmd/cech` on each release target, list the files that hold others' code or data, such as a copyright that is not The Go Authors' or tables generated from Unicode's data.
+2. Check with `go tool nm` on a build without `-s -w` which of their functions the binaries hold.
+3. Copy each notice from that Go's source.
+
 Output that scripts rely on ([the CLI reference](docs/reference/cli.md)) has golden files.
 
 `mise run lint:evals`, the eval gate, builds `cech` from the checkout, as `build:check` does, and runs `cech eval --check` on the eval folders in `evals/` ([ADR 25](docs/adr/0025-evals.md) item 5).
@@ -150,7 +156,7 @@ If you set it to an absolute path before, every worktree runs that one checkout'
 - Keep CLI messages and other user-facing text, such as a gate's findings, task descriptions and issue forms, free of ADR citations: the reader may have no copy of the ADRs.
   Cite the ADR and its item in a comment next to the message instead.
   A message whose subject is an ADR, such as a finding of `mise run lint:adr` on a link to a later ADR, may name that ADR.
-- Shell scripts are POSIX sh that runs under dash, macOS sh and Git Bash, and pass shellcheck and shfmt.
+- Shell scripts are POSIX sh, pass shellcheck and shfmt, and run under dash, macOS sh and Git Bash, apart from the harness probes and `scripts/build-release`, which run on Linux and macOS only.
   A change to a gate script comes with a test in `test/` for each way the gate could pass when it should fail, such as a lost finding or a skipped check, where review would likely miss it: most such faults lie outside the diff, after a tool bump, on another platform or on the staged tree.
   A comment on each case names the way it guards, and the case runs the script, task or config file that could let the gate pass, not the tool on its own.
   Check any other way by hand when the gate is added or changed, and say so in the pull request.

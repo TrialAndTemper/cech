@@ -1,0 +1,87 @@
+#!/bin/sh
+# Plans a CLI release (ADR 29 item 2): checks that a version can be
+# released, and works out the release its notes start from.
+# The build job of .github/workflows/release-cli.yml runs it first, and
+# the reference page CLI releases states the rules.
+# POSIX sh (ADR 5): it must run under dash, macOS sh and Git Bash.
+#
+# Usage: scripts/plan-release <version>
+#
+#   <version>  X.Y.Z or X.Y.Z-rc.N, without the v
+#
+# It reads the clone's cli/v* tags, so the clone needs every tag; a tag
+# that names no version, such as cli/vx, does not count. The version
+# must have that form and no tag yet, and be above every earlier CLI
+# release in SemVer order, pre-releases included.
+#
+# On success it prints, for the workflow's step outputs:
+#   version=<version>
+#   previous=<the release the notes start from: the newest final
+#            release for a final release, else the newest release of
+#            either kind; empty for the first release>
+#
+# Exit status: 0 the version can be released, 1 it cannot, 2 the
+# script could not run.
+
+set -eu
+
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+readonly ROOT
+# shellcheck source=lib/common.sh
+. "${ROOT}/scripts/lib/common.sh"
+PROG=plan-release
+readonly PROG
+
+# refuse <message...>: report why the version cannot be released, and
+# exit 1.
+refuse() {
+  printf '%s: %s\n' "${PROG}" "$*" >&2
+  exit 1
+}
+
+# newest: print the highest of the versions on stdin, one per line, in
+# SemVer order; nothing for no versions. X.Y.Z sorts as X.Y.Z.1.0 and
+# X.Y.Z-rc.N as X.Y.Z.0.N, so a pre-release comes before its release.
+newest() {
+  sed -e '/^$/d' -e 's/-rc\./.0./' -e 's/^[0-9]*\.[0-9]*\.[0-9]*$/&.1.0/' |
+    sort -t . -k 1,1n -k 2,2n -k 3,3n -k 4,4n -k 5,5n | tail -n 1 |
+    awk -F . '{ if ($4 == 1) print $1 "." $2 "." $3; else print $1 "." $2 "." $3 "-rc." $5 }'
+}
+
+main() {
+  local version final form tags versions above higher previous
+
+  # No -h: a version of any other form, -h included, is refused.
+  [ "$#" -eq 1 ] || die "usage: scripts/plan-release <version>"
+  version=$1
+  final='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+  form="${final}(-rc\.[1-9][0-9]*)?"
+  # The character check keeps a newline out, since grep reads lines.
+  case "${version}" in
+    *[!0-9a-z.-]*) refuse "${version} is not X.Y.Z or X.Y.Z-rc.N" ;;
+    *) ;;
+  esac
+  printf '%s\n' "${version}" | grep -Eqx "${form}" ||
+    refuse "${version} is not X.Y.Z or X.Y.Z-rc.N"
+
+  tags=$(git -C "${ROOT}" tag -l 'cli/v*') || die "cannot list the tags"
+  versions=$(printf '%s\n' "${tags}" | sed -n 's|^cli/v||p' | { grep -Ex "${form}" || true; })
+  if printf '%s\n' "${versions}" | grep -qxF "${version}"; then
+    refuse "cli/v${version} exists"
+  fi
+
+  above=$(printf '%s\n' "${versions}" | newest)
+  if [ -n "${above}" ]; then
+    higher=$(printf '%s\n%s\n' "${above}" "${version}" | newest)
+    [ "${higher}" = "${version}" ] || refuse "${version} is not above cli/v${above}"
+  fi
+
+  previous=$(printf '%s\n' "${versions}" | { grep -Ex "${final}" || true; } | newest)
+  case "${version}" in
+    *-rc.*) previous=${above} ;;
+    *) [ -n "${previous}" ] || previous=${above} ;;
+  esac
+  printf 'version=%s\nprevious=%s\n' "${version}" "${previous}"
+}
+
+main "$@"

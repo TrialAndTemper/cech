@@ -150,14 +150,20 @@ mise run lint:evals
 
 It builds `cech` from the checkout and runs `cech eval --check` on the repository.
 
-In your own marketplace, install `cech` with Go 1.27 or newer, then run it in your marketplace's root:
+In your own marketplace, install a release of `cech` as [Install cech](install-cech.md) says.
+Until the first CLI release, install it with Go 1.27 or newer instead:
 
 ```sh
 go install github.com/TrialAndTemper/cech/cli/cmd/cech@latest
-cech eval --check
 ```
 
 `go install` puts `cech` in the folder that `go env GOBIN` prints or, if that is empty, in the `bin` folder of `go env GOPATH`; that folder must be on your `PATH`.
+
+Then run it in your marketplace's root:
+
+```sh
+cech eval --check
+```
 
 Your marketplace needs its [`data/marketplace.toml`](../reference/marketplace.md#the-data-file), as for `cech build`.
 

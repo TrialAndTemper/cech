@@ -8,6 +8,11 @@ notices (ADR 3, docs/adr/0003-licence-and-contributions.md); a skill
 lists its own in a NOTICE file in its folder. Material listed here
 keeps its own licence.
 
+.github/go-notices/
+  Notices copied from the Go source files that each section links to,
+  for the third-party code Go builds into cech; each keeps its own
+  licence.
+
 CODE_OF_CONDUCT.md
   Adapted from the Contributor Covenant, version 3.0,
   https://www.contributor-covenant.org/version/3/0/
