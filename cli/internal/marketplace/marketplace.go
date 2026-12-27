@@ -451,11 +451,10 @@ func (d Data) check(meta toml.MetaData) error {
 func checkRoles(rs []Role, prefix string) error {
 	seen := map[string]bool{}
 	for i, r := range rs {
+		if err := CheckRoleName(r.Name); err != nil {
+			return fmt.Errorf("roles[%d].name %w", i, err)
+		}
 		switch {
-		case !isName(r.Name):
-			return fmt.Errorf("roles[%d].name %q is not a valid name: %s", i, r.Name, nameRule)
-		case strings.HasPrefix(r.Name, "cech-"):
-			return fmt.Errorf("roles[%d].name %q starts with cech-, which no role name does", i, r.Name)
 		case !strings.HasPrefix(r.Name, prefix):
 			return fmt.Errorf("roles[%d].name %q does not start with %s, as an extension's roles do", i, r.Name, prefix)
 		case seen[r.Name]:

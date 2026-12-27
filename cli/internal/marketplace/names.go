@@ -1,6 +1,7 @@
 package marketplace
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -14,6 +15,17 @@ func IsNamespace(name string) bool {
 // IsPluginName reports whether name is a plugin name in namespace.
 func IsPluginName(namespace, name string) bool {
 	return isName(name) && strings.HasPrefix(name, namespace+"-")
+}
+
+// CheckRoleName checks the role name rules shared by definitions and references.
+func CheckRoleName(name string) error {
+	switch {
+	case !isName(name):
+		return fmt.Errorf("%q is not a valid name: %s", name, nameRule)
+	case strings.HasPrefix(name, "cech-"):
+		return fmt.Errorf("%q starts with cech-, which no role name does", name)
+	}
+	return nil
 }
 
 var catalogueVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)-(0|[1-9][0-9]*)-(0|[1-9][0-9]*)(-rc-[1-9][0-9]*)?$`)

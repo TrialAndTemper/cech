@@ -158,6 +158,89 @@ func TestValidateRules(t *testing.T) {
 	}
 }
 
+func TestValidateCECHRoleMetadata(t *testing.T) {
+	const skill = "plugins/workflow/cech-release/skills/cech-release/SKILL.md"
+	dir := t.TempDir()
+	copyTree(t, filepath.Join("testdata", "validate", "cech"), dir, nil)
+	if res := validationJSON(t, dir, ExitOK); !res.OK || len(res.Errors) != 0 || len(res.Findings) != 0 {
+		t.Fatalf("want defined CECH roles to pass, got %+v", res)
+	}
+
+	replaceIn(skill, "cech-uses: issue-tracker", "cech-uses: acme-tracker")(t, dir)
+	res := validationJSON(t, dir, ExitFailure)
+	want := `metadata.cech-uses names role "acme-tracker", which is not defined`
+	if res.OK || len(res.Errors) != 0 || len(res.Findings) != 1 || !hasValidationFinding(res, validate.Error, skill, want) {
+		t.Errorf("want only an undefined role finding, got %+v", res)
+	}
+}
+
+func TestValidateExtensionRoleMetadata(t *testing.T) {
+	const vocabulary = `
+[[roles]]
+name = "acme-tracker"
+means = "Formats references to Acme issues"
+`
+	for _, tt := range []struct {
+		name, metadata, want string
+	}{
+		{"both keys", `cech-fills: acme-tracker
+  cech-uses: " issue-tracker\tacmeother-tracker  "`, ""},
+		{"fills only", "cech-fills: acme-tracker", ""},
+		{"uses only", "cech-uses: acme-tracker", ""},
+		{"undefined local role", "cech-fills: acme-tracker acme-missing", `metadata.cech-fills names role "acme-missing", which is not defined`},
+		{"reserved prefix", "cech-uses: cech-tracker", `metadata.cech-uses: "cech-tracker" starts with cech-`},
+		{"empty value", `cech-fills: ""`, "metadata.cech-fills must list at least one role"},
+		{"whitespace only", `cech-uses: " \t "`, "metadata.cech-uses must list at least one role"},
+		{"comma-separated names", "cech-uses: issue-tracker, release-notes", `metadata.cech-uses: "issue-tracker," is not a valid name`},
+		{"YAML sequence", "cech-fills: [acme-tracker]", "metadata.cech-fills must be a string"},
+		{"duplicate fill", "cech-fills: acme-tracker acme-tracker acme-tracker", `metadata.cech-fills lists role "acme-tracker" more than once`},
+		{"duplicate use", "cech-uses: issue-tracker release-notes issue-tracker", `metadata.cech-uses lists role "issue-tracker" more than once`},
+		{"fills and uses same role", "cech-uses: issue-tracker\n  cech-fills: issue-tracker release-notes", `role "issue-tracker" appears in both metadata.cech-fills and metadata.cech-uses`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := validateFixture(t)
+			appendTo(validateData, vocabulary)(t, dir)
+			replaceIn(validateSkill, "metadata:", "metadata:\n  "+tt.metadata)(t, dir)
+			if tt.want == "" {
+				if res := validationJSON(t, dir, ExitOK); !res.OK || len(res.Errors) != 0 || len(res.Findings) != 0 {
+					t.Errorf("want valid role metadata to pass, got %+v", res)
+				}
+				return
+			}
+			res := validationJSON(t, dir, ExitFailure)
+			if res.OK || len(res.Errors) != 0 || len(res.Findings) != 1 || !hasValidationFinding(res, validate.Error, validateSkill, tt.want) {
+				t.Errorf("want only a skill finding containing %q, got %+v", tt.want, res)
+			}
+		})
+	}
+}
+
+func TestValidateRoleMetadataWithoutDefinedRoles(t *testing.T) {
+	dir := validateFixture(t)
+	replaceIn(validateSkill, "metadata:", "metadata:\n  cech-uses: acme-tracker")(t, dir)
+
+	res := validationJSON(t, dir, ExitFailure)
+	want := `metadata.cech-uses names role "acme-tracker", which is not defined`
+	if res.OK || len(res.Errors) != 0 || len(res.Findings) != 1 || !hasValidationFinding(res, validate.Error, validateSkill, want) {
+		t.Errorf("want only an undefined role finding, got %+v", res)
+	}
+}
+
+func TestValidateRoleMetadataWithoutMarketplaceData(t *testing.T) {
+	dir := validateFixture(t)
+	remove(validateData)(t, dir)
+	replaceIn(validateSkill, "metadata:", "metadata:\n  cech-uses: acme-tracker bad_name")(t, dir)
+
+	res := validationJSON(t, dir, ExitFailure)
+	want := `metadata.cech-uses: "bad_name" is not a valid name`
+	if res.OK || len(res.Findings) != 1 || !hasValidationFinding(res, validate.Error, validateSkill, want) {
+		t.Errorf("want only the invalid name skill finding, got %+v", res)
+	}
+	if len(res.Errors) != 1 || !strings.HasPrefix(res.Errors[0], validateData+":") {
+		t.Errorf("want a marketplace data source error, got %v", res.Errors)
+	}
+}
+
 // TestValidateLoaderErrors checks what the loader rejects: a SKILL.md
 // that breaks a rule is a finding, a plugin folder name a source error.
 func TestValidateLoaderErrors(t *testing.T) {

@@ -1,0 +1,13 @@
+namespace = "cech"
+description = "CECH skills"
+
+[owner]
+name = "CECH maintainers"
+
+[[roles]]
+name = "release-notes"
+means = "Writes release notes"
+
+[[roles]]
+name = "issue-tracker"
+means = "Formats references to issues"

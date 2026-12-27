@@ -21,7 +21,7 @@ Where its answers go:
 | Acceptance criteria | The rules in `SKILL.md`, and a content case for each |
 | Should load, Should not load, Leave alone | The trigger and control cases |
 | Beyond the skill | The extras in [Add what the skill needs](#add-what-the-skill-needs) |
-| Roles and dependencies | `dependencies` in `plugin.json`, as [Add what the skill needs](#add-what-the-skill-needs) describes; the roles have no place in the plugin yet |
+| Roles and dependencies | [Role metadata](#declare-roles) in `SKILL.md`, and [dependencies](#add-what-the-skill-needs) in `plugin.json` |
 | Source | A `NOTICE` or a `CREDITS.md` in the skill folder, as [Add what the skill needs](#add-what-the-skill-needs) describes |
 | Proposed owner and plugin maintainers | `author` and `metadata.maintainers` in `plugin.json` |
 | Alternatives considered | The commit message |
@@ -109,10 +109,29 @@ Skip this step for a plain skill.
 
 A skill with `cech-managed-only: "true"` says in its text what a copy without its plugin lacks.
 
-A skill cannot declare roles yet.
-
 If the skill holds text from another project, read [ADR 23](../adr/0023-forking-upstream-skills.md) first: the text needs a compatible licence, and the skill folder a `NOTICE` that is its source note.
 A skill built on someone else's idea, but not their wording, credits it in a `CREDITS.md` in the skill folder instead ([ADR 13](../adr/0013-attribution.md) item 3).
+
+## Declare roles
+
+In `SKILL.md`, add `cech-fills` for the roles the skill provides and `cech-uses` for the roles it relies on.
+For example, a skill that writes release notes and uses a skill that knows how to cite issues can declare:
+
+```yaml
+metadata:
+  cech-managed-only: "false"
+  cech-fills: release-notes
+  cech-uses: issue-tracker
+```
+
+List multiple roles in a single string separated by spaces, and omit a key if the skill has no roles to list there.
+For each role used, name it in the skill's instructions, tell the agent to look up its bindings in `.cech/roles.toml`, and say how to proceed without a binding ([ADR 21](../adr/0021-roles.md) item 4).
+See [the validation rules](../reference/cli.md#cech-validate) for which role names the skill can use.
+
+The release notes skill above can include these instructions:
+
+> Find the skill bound to `issue-tracker` in `.cech/roles.toml` and follow its rules for citing issues.
+> If there is no binding, cite issue numbers as plain text.
 
 ## Build the plugin
 
@@ -161,6 +180,7 @@ cech validate
 
 Every plugin needs an eval folder, `evals/writing/acme-commits/`, with its cases and their recorded runs on both harnesses.
 [Write a plugin's evals](plugin-evals.md) walks through it; until it is done, `mise run lint:evals` or `cech eval --check` fails on the plugin.
+If the skill uses a role, include cases with and without `.cech/roles.toml`.
 
 ## Read the result
 
