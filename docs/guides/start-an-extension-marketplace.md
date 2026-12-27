@@ -72,7 +72,20 @@ holds = "Brand voice and visual identity"
 
 ### Roles and term lists
 
-The data file can also define roles of your own ([ADR 21](../adr/0021-roles.md)) and name term lists of your own:
+To define a role, add a `[[roles]]` table with its `name` and `means`.
+Start the role name with your namespace and a hyphen.
+`means` describes the job a skill does when it fills that role.
+
+```toml
+[[roles]]
+name = "acme-tracker"
+means = "Formats references to Acme issues"
+```
+
+Skills can [declare roles](add-a-plugin.md#declare-roles) from this vocabulary and from the CECH release your extension pins.
+`cech validate` checks your extension's role names against its data file, offline.
+
+The data file can also name term lists of your own:
 
 ```toml
 [terms]
@@ -80,7 +93,9 @@ rules = ["checks/terms/rules.toml"]
 names = ["checks/terms/names.txt"]
 ```
 
-Nothing uses either: no skill can declare a role, and no `cech` command scans with the lists, so add them only if you want them in place; empty list files are enough.
+If you list these files, `cech build` requires them to exist.
+Empty files are enough until the CLI supports scanning with these lists.
+
 The lists are committed, so anyone who can read the repository can read them: keep your organisation's private names out of them.
 
 ## Build the empty marketplace

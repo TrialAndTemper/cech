@@ -109,7 +109,17 @@ The command enforces these rules:
 - Every skill sets `metadata.cech-managed-only` to quoted `"true"` or `"false"`.
   The quotes keep the mark a string: Agent Skills `metadata` holds only strings, and YAML reads a bare `true` as a boolean.
   `"false"` is an error when the plugin has a dependency, declares `hooks` or `mcpServers` in its manifest, or includes `hooks/hooks.json` or `.mcp.json` at the plugin root.
-  Other `metadata` entries are string pairs, and additional `cech-` metadata keys are errors.
+- A skill can declare roles under `metadata.cech-fills` and `metadata.cech-uses`.
+  Each value is a string of role names separated by whitespace.
+  An empty or whitespace-only value is an error, so omit a key when there are no roles to list.
+  Role names follow the [name rules](marketplace.md#names) and cannot start with the reserved `cech-` prefix.
+  Each key lists a role at most once, and a role appearing in both keys is an error.
+  A CECH skill can name only roles defined in its `data/marketplace.toml`.
+  An extension checks names starting with its namespace and a hyphen against its own `data/marketplace.toml`.
+  Other valid names pass this offline check.
+  Checking that they exist requires the pinned CECH release.
+  If marketplace data fails to load, the validator still checks the declarations and skips the vocabulary lookup.
+- Other `metadata` entries are string pairs, and additional `cech-` metadata keys are errors.
 - `SKILL.md` has YAML frontmatter and Markdown instructions.
   `description` is a non-blank string of up to 1024 characters.
   When present, `compatibility` is a non-blank string of up to 500 characters, and `license` and `allowed-tools` are strings.

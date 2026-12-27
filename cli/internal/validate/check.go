@@ -53,7 +53,7 @@ func Check(root *os.Root) ([]Finding, error) {
 		c.checkLayout(p)
 		managedBy := c.checkManifest(m.Data, p)
 		if p.Skill != nil {
-			c.checkSkill(p, managedBy)
+			c.checkSkill(p, managedBy, m.Data)
 		} else {
 			// The other Markdown in the skill folder can still be read.
 			c.checkLinks(p.SkillPath(), "", false)
