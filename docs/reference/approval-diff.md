@@ -19,12 +19,34 @@ The approved head is the commit GitHub gives for it.
 After each workflow run that leaves a pull request with dismissed approvals, the workflow posts a new diff comment for its head, unless it already has one.
 It has a section for each, newest first; the newest is open, and the rest are collapsed.
 Each section mentions the reviewer, so GitHub notifies them, and names the approved head and the current head.
-It holds `git range-diff` between the approved head's own commits, replayed with `git rebase --autosquash` onto the current head's merge base with `main`, and the current head's commits with their fixups folded in the same way.
-So a fixup's change shows in the commit it fixes, as it will merge; if the head's fixups do not fold cleanly, the section uses the head as it is.
-The patch lines are moved left, so GitHub colours them: red lines are from the approved commits, green lines from the current head, and each commit's header is purple.
-A commit with no match on the other side, such as one added or dropped after the approval, shows as its header only; find it by its subject in the pull request's commits to see its change.
+It compares, with `git range-diff`, the approved head's own commits, replayed with `git rebase --autosquash` onto the current head's merge base with `main`, and the current head's commits with their fixups folded in the same way.
+So a fixup's change shows in the commit it fixes, as it will merge; if the head's fixups do not fold cleanly, the section uses the head as pushed, and says so.
 When the replay has a conflict, the section compares the approved commits on their own base, with their fixups folded in if they fold cleanly, or as they are if not, and says so.
 When GitHub no longer serves the approved head, the section says so and gives its SHA.
+
+A section names every commit that changed, was added or was dropped since the approval:
+
+- A line counts the commits by kind, such as "14 changed, 4 unchanged".
+- A list in a code block gives each such commit: its mark from `git range-diff` (`!` changed, `>` added, `<` dropped), its number in the current head (`-` for a dropped one), the lines its patch gained and lost (`+19 -0`), or `added` or `dropped`, and its subject.
+  The unchanged commits follow as their numbers only.
+- It ends with the commands that show the whole range-diff locally, compared as the section compares it, so they count the same commits and hold every patch the comment leaves out.
+  They fetch `main` as the script read it, the approved head and the current head, by SHA, from the repository the script fetched them from, whatever the reviewer's `origin` is.
+  In a temporary worktree they make the same replays as the script: the current head's commits with their fixups folded in, unless the section uses the head as pushed, and the approved commits as the section says, replayed onto the current base or onto their own base with their fixups folded in, or as approved.
+  Then `git range-diff --creation-factor=100`, as in the comment, compares the two.
+  When there is nothing to replay, they are only `git fetch` and `git range-diff`.
+- The replays run in a subshell with git set up as the script sets it up, so that the commits of the pull request run nothing on the reviewer's machine: no hooks, also where the clone's `core.hooksPath` is relative, as in a CECH clone, and would name the pull request's own hooks in the worktree; no attributes from the commits; no global or system configuration; no editor, also for a `squash!`; no signing; and no branch of the reviewer's moves.
+  The subshell stops at the first failure, and removes the worktree whether it fails or not.
+  They need Git 2.40 or later.
+
+The newest section also holds, for each changed commit in order, a collapsed block that names it in its summary, with its subject as code and each control character in it made a space, so GitHub renders it on one line, with no markup or mention.
+The block holds the commit's patch from `git range-diff`, whole: its patch lines moved left, so GitHub colours them, red from the approved commits and green from the current head, under the commit's header, which is purple.
+A commit whose patch is longer than 400 lines, or does not fit in what the comment has left, says in its summary that it is too long to show here, and its block lists the files it changes, up to 50, each with the lines it gained and lost.
+A patch is never cut part-way, and a commit too long to show does not hide the next.
+When not even a changed commit's list of files fits, it gets no block, and after the blocks the comment says how many changed commits have none; the commands show them.
+The older sections list their commits without patches.
+
+GitHub takes a comment of at most 65,536 characters; the comment is kept under 65,000 bytes.
+When the lists alone are longer, the oldest sections are left out, and the comment says so; when the newest list alone is longer, it keeps the lines that fit, in a closed code block, leaves out the numbers of the unchanged commits, and says so.
 
 Each diff comment is a snapshot for one head and is never edited.
 A newer diff comment hides the older ones as outdated, and anyone can expand them.
